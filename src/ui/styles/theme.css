@@ -1,0 +1,187 @@
+/* MuthuFileSync — Theme tokens (Exact FreeFileSync Light & Dark + Cyan rclone distinction) */
+
+:root {
+  --font-ui: "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, "Cascadia Code", Consolas, "Liberation Mono", monospace;
+
+  /* Dynamic viewport height updated by JS visualViewport */
+  --app-h: 100dvh;
+
+  /* Light Theme (FreeFileSync native palette) */
+  --bg-window: #f0f0f0;
+  --bg-panel: #ffffff;
+  --bg-toolbar: #f8f9fa;
+  --bg-btn: #e9ecef;
+  --bg-btn-hover: #dee2e6;
+  --bg-btn-active: #ced4da;
+  --bg-header: #f3f4f6;
+  --bg-row-alt: #f8fafc;
+  --bg-row-hover: #e8f2fc;
+  --bg-row-selected: #cce8ff;
+  --bg-input: #ffffff;
+  --bg-disabled: #e5e7eb;
+
+  --fg-text: #111827;
+  --fg-muted: #4b5563;
+  --fg-subtle: #6b7280;
+  --fg-inverted: #ffffff;
+
+  --border: #c9cdd2;
+  --border-light: #e2e5e9;
+  --border-focus: #0078d7;
+
+  /* FreeFileSync main_dlg.cpp highlights */
+  --cmp-bg: rgb(236, 236, 255);
+  --cmp-bg-hover: rgb(218, 218, 255);
+  --cmp-border: #8c9eff;
+  --sync-bg: rgb(230, 255, 215);
+  --sync-bg-hover: rgb(206, 248, 184);
+  --sync-border: #66bb6a;
+  --stop-bg: #fee2e2;
+  --stop-border: #ef4444;
+  --stop-fg: #b91c1c;
+
+  /* FreeFileSync AUI panel captions */
+  --caption-fg: #ffffff;
+  --caption-bg-top: rgb(51, 147, 223);
+  --caption-bg-bot: rgb(0, 120, 215);
+
+  /* Status colors */
+  --ok-fg: #15803d;
+  --warn-fg: #b45309;
+  --err-fg: #dc2626;
+  --del-bg: rgba(239, 68, 68, 0.08);
+  --cre-bg: rgba(34, 197, 94, 0.08);
+  --upd-bg: rgba(59, 130, 246, 0.08);
+  --conflict-bg: rgba(245, 158, 11, 0.14);
+  --equal-fg: #6b7280;
+
+  /* Cyan [rclone] visual distinction — Light Theme */
+  --rc-accent: #0891b2;
+  --rc-bg: rgba(8, 145, 178, 0.08);
+  --rc-bd: rgba(8, 145, 178, 0.45);
+  --rc-bg-hover: rgba(8, 145, 178, 0.16);
+
+  --shadow-menu: 0 6px 20px rgba(0, 0, 0, 0.16);
+  --shadow-modal: 0 18px 48px rgba(0, 0, 0, 0.28);
+  --scrollbar-thumb: #b8bfc8;
+  --scrollbar-track: #f1f3f5;
+}
+
+html[data-theme="dark"] {
+  --bg-window: #1e1f22;
+  --bg-panel: #25272b;
+  --bg-toolbar: #2b2d31;
+  --bg-btn: #35383e;
+  --bg-btn-hover: #42464e;
+  --bg-btn-active: #4f545e;
+  --bg-header: #2d3035;
+  --bg-row-alt: #282a2f;
+  --bg-row-hover: #2d3b4d;
+  --bg-row-selected: #1e4268;
+  --bg-input: #1b1d20;
+  --bg-disabled: #31343a;
+
+  --fg-text: #e6e8ec;
+  --fg-muted: #b0b6c0;
+  --fg-subtle: #8b929d;
+  --fg-inverted: #ffffff;
+
+  --border: #43474f;
+  --border-light: #35383e;
+  --border-focus: #38a0ff;
+
+  /* FreeFileSync main_dlg.cpp dark highlights */
+  --cmp-bg: rgb(0, 0, 128);
+  --cmp-bg-hover: rgb(20, 20, 165);
+  --cmp-border: #5c6bc0;
+  --sync-bg: rgb(0, 64, 0);
+  --sync-bg-hover: rgb(0, 92, 0);
+  --sync-border: #4caf50;
+  --stop-bg: rgba(239, 68, 68, 0.2);
+  --stop-border: #ef4444;
+  --stop-fg: #fca5a5;
+
+  /* FreeFileSync dark AUI captions */
+  --caption-fg: #dadada;
+  --caption-bg-top: rgb(0, 79, 142);
+  --caption-bg-bot: rgb(0, 61, 110);
+
+  --ok-fg: #4ade80;
+  --warn-fg: #fbbf24;
+  --err-fg: #f87171;
+  --del-bg: rgba(239, 68, 68, 0.14);
+  --cre-bg: rgba(34, 197, 94, 0.14);
+  --upd-bg: rgba(59, 130, 246, 0.16);
+  --conflict-bg: rgba(245, 158, 11, 0.20);
+  --equal-fg: #7e8591;
+
+  /* Cyan [rclone] visual distinction — Dark Theme */
+  --rc-accent: #22d3ee;
+  --rc-bg: rgba(6, 182, 212, 0.10);
+  --rc-bd: rgba(34, 211, 238, 0.42);
+  --rc-bg-hover: rgba(6, 182, 212, 0.20);
+
+  --shadow-menu: 0 8px 24px rgba(0, 0, 0, 0.48);
+  --shadow-modal: 0 22px 60px rgba(0, 0, 0, 0.62);
+  --scrollbar-thumb: #555b65;
+  --scrollbar-track: #222428;
+}
+
+/* Shared rclone visual distinction utilities */
+.rclone-ext {
+  background: var(--rc-bg);
+  border: 1px solid var(--rc-bd);
+  border-radius: 6px;
+  padding: 8px 10px;
+}
+
+.rc-tag {
+  display: inline-flex;
+  align-items: center;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: lowercase;
+  line-height: 1;
+  padding: 2px 5px;
+  border-radius: 999px;
+  color: var(--rc-accent);
+  background: var(--rc-bg);
+  border: 1px solid var(--rc-bd);
+  white-space: nowrap;
+}
+
+.menu-trigger-rclone {
+  color: var(--rc-accent) !important;
+  background: var(--rc-bg) !important;
+  border: 1px solid var(--rc-bd) !important;
+  border-radius: 4px;
+  font-weight: 600;
+}
+
+.menu-trigger-rclone:hover,
+.menu-root.open .menu-trigger-rclone {
+  background: var(--rc-bg-hover) !important;
+}
+
+.menu-dropdown-rclone {
+  border-color: var(--rc-bd) !important;
+}
+
+/* Subtle custom scrollbars */
+*::-webkit-scrollbar {
+  width: 9px;
+  height: 9px;
+}
+*::-webkit-scrollbar-track {
+  background: var(--scrollbar-track);
+}
+*::-webkit-scrollbar-thumb {
+  background: var(--scrollbar-thumb);
+  border-radius: 5px;
+  border: 2px solid var(--scrollbar-track);
+}
+*::-webkit-scrollbar-thumb:hover {
+  background: var(--fg-subtle);
+}

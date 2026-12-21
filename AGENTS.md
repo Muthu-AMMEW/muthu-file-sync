@@ -76,3 +76,39 @@ Map upstream C++ files to lowercase `src/` using `.mjs` for Node.js backend and 
 - **Android (Termux) `Browse`:** Open clean built-in folder browser with root switcher (`Internal Storage`, `SD Card`, `Termux Home`).
 - **Android Portrait & Landscape Viewport Fix:** Sync `.app` height dynamically to `window.visualViewport.height` (`--app-h`) on `resize` and `orientationchange` so there is ZERO bottom black space and ZERO footer clipping.
 - **Browser Auto-Open:** On Windows prefer Chrome/Edge `--app=<url>` desktop window mode (fallback to `cmd.exe /d /s /c start "" <url>` and `rundll32.exe`); on Termux use `termux-open-url`.
+
+
+## 7. Mandatory Backend & UI Source-Verification Gate (ZERO Guessing)
+NEVER implement or modify backend sync logic or UI components from memory. Because upstream C++ files are large (`gui_generated.cpp` ~296 KB, `main_dlg.cpp` ~296 KB, `synchronization.cpp` ~145 KB), you MUST read the exact upstream C++ blocks in `ACTIVE_REF/FreeFileSync/Source/` BEFORE coding:
+
+### A. Backend C++ Logic & `rclone` Translation Rules (MANDATORY)
+Always verify exact behavior against `ACTIVE_REF/FreeFileSync/Source/base/`:
+1. **Direction & Conflict Resolution (`base/algorithm.cpp`, `base/structures.cpp`):**
+   - `FILE_DIFFERENT_CONTENT` (from `File content` or `File size` comparison) MUST apply `dirs_.leftNewer` whenever `dirs_.leftNewer == dirs_.rightNewer` (e.g., `Mirror` -> `OVERWRITE_RIGHT`), and ONLY become `UNRESOLVED_CONFLICT` when directions differ.
+   - `changedSinceBaseline()` MUST respect `globalCfg.fileTimeTolerance` and `cmpCfg.ignoreTimeShiftMinutes` (never hardcode `2000 ms`).
+2. **File Copy, Timestamp Preservation & Fail-Safe Copy (`base/synchronization.cpp`):**
+   - Local file copies MUST preserve source `mtime`/`atime` (`fs.utimesSync`), otherwise the next `File time and size` comparison will falsely detect copied files as newer.
+   - When `globalCfg.failSafeFileCopy` is enabled, local copies MUST write to a temporary `.mfs_tmp` file in the destination folder and atomically rename (`fs.renameSync`) on completion (cleaning up `.mfs_tmp` on failure).
+   - Every targeted `rcloneCopyTo` / `rcloneMoveTo` call MUST forward `mainCfg.rcloneExtraArgs` and `--modify-window <rcloneModifyWindowSec>s` (when configured).
+3. **Safe Deletion, Versioning & Baseline Integrity (`base/synchronization.cpp`, `base/versioning.cpp`):**
+   - In `Versioning` mode, NEVER call `rcloneRmdir(..., { purge: true })` on folders — move files to versioning deepest-first and only remove empty directories (`purge: false`).
+   - `.lst` baseline updates after sync MUST preserve the previous baseline entry for any row that was **unselected (`!r.selected`)**, **excluded (`r.excluded`)**, **unresolved conflict**, or **failed during sync** — NEVER mark unexecuted rows as synced or deleted.
+4. **Filter & Compare Parity (`base/path_filter.cpp`, `base/comparison.cpp`):**
+   - Verify include/exclude, soft time/size filters, and symlink rules match upstream semantics across both JS scan and `rclone` CLI filter args.
+
+### B. UI C++ Class, Handler & Icon Verification Rules (MANDATORY)
+1. **Exact C++ Class & Handler Map (MUST read exact blocks before coding):**
+   - **Main Window:** `MainDialogGenerated` & `FolderPairPanelGenerated` (`gui_generated.h/.cpp`), `MainDialog` (`main_dlg.cpp`), `folder_selector.cpp`, `file_grid.cpp`, `cfg_grid.cpp`, `tree_grid.cpp`.
+   - **All Main Window Context / Split (`▸`) Menus (`main_dlg.cpp`):** MUST read exact entries in `onCompSettingsContext`, `onGlobalFilterContext`, `onSyncSettingsContext`, `onViewFilterContext`, `onViewTypeContextMouse`, `onCfgGridContext`, `onTreeGridContext`, `onGridContextRim`.
+   - **Access Online Storage (`☁`):** `CloudSetupDlgGenerated` & `AbstractFolderPickerGenerated` (`gui_generated.h/.cpp`, `small_dlgs.cpp`, `abstract_folder_picker.cpp`).
+   - **F6 / F7 / F8 Settings:** `ConfigDlgGenerated` (`gui_generated.h/.cpp`, `sync_cfg.cpp`).
+   - **Options / Progress / Log:** `OptionsDlgGenerated`, `CompareProgressDlgGenerated`, `SyncProgressPanelGenerated`, `LogPanelGenerated` (`gui_generated.h/.cpp`, `small_dlgs.cpp`, `progress_indicator.cpp`, `log_panel.cpp`).
+2. **Strict `Icons.zip` Verification Rule (NO Guessed Icon Names):**
+   - Extract exact icon names from `loadImage("...")` in C++ (e.g., `folder_selector.cpp` uses `cloud_small` -> `cloud_small.png`).
+   - Before finishing any UI task, run a Node check verifying every `/resources/icons/<name>.png` referenced in `src/ui/` exists in `Resources/Icons.zip` (zero unintended fallback SVGs).
+3. **Two-Layer Discipline (Native Base First, Extensions On Top):**
+   - Build the native FreeFileSync 1:1 layer first without inventing extra toolbars, permanent Cancel buttons, extra grid headers, or custom menu text.
+   - Layer MuthuFileSync extensions (`Rclone` top menu, `.rclone-ext` / `.rc-tag` controls, Own SMTP Server, unlocked parallel ops) cleanly on top.
+
+### C. Mandatory Double-Check Self-Audit Before Reporting Done
+- Re-audit every modified backend & UI file against the exact C++ references above, fix any mismatch immediately, verify `node --check` + zero browser console errors, and finish with a concise **Source-Verified Audit Checklist** citing the exact C++ files/classes/handlers verified.

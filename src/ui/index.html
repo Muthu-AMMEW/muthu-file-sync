@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="mfs-token" content="">
+  <title>MuthuFileSync</title>
+  <link rel="icon" type="image/png" href="/resources/icons/FreeFileSync.png">
+  <link rel="stylesheet" href="/styles/theme.css">
+  <link rel="stylesheet" href="/styles/layout.css">
+  <link rel="stylesheet" href="/styles/modals.css">
+</head>
+<body>
+  <div id="app" class="app">
+    <!-- Top Menu Bar: File, Actions, Tools, Help + cyan Rclone menu -->
+    <nav id="menubar" class="menubar" role="menubar" aria-label="Main Menu">
+      <div class="menubar-left">
+        <button type="button" class="mobile-sidebar-btn" id="btnMobileSidebar" title="Toggle Configuration & Overview" aria-label="Toggle Sidebar">&#9776;</button>
+
+        <div class="menu-root" data-menu="file">
+          <button type="button" class="menu-trigger" aria-haspopup="true">File</button>
+          <div class="menu-dropdown" role="menu">
+            <button type="button" class="menu-item" data-action="cfg-new"><img src="/resources/icons/cfg_new.png" alt=""><span>New</span><kbd>Ctrl+N</kbd></button>
+            <button type="button" class="menu-item" data-action="cfg-open"><img src="/resources/icons/cfg_load.png" alt=""><span>Open...</span><kbd>Ctrl+O</kbd></button>
+            <div class="menu-sep"></div>
+            <button type="button" class="menu-item" data-action="cfg-save"><img src="/resources/icons/cfg_save.png" alt=""><span>Save</span><kbd>Ctrl+S</kbd></button>
+            <button type="button" class="menu-item" data-action="cfg-save-as"><img src="/resources/icons/cfg_save.png" alt=""><span>Save as...</span></button>
+            <button type="button" class="menu-item" data-action="cfg-save-batch"><img src="/resources/icons/cfg_batch.png" alt=""><span>Save as batch job...</span></button>
+            <div class="menu-sep"></div>
+            <button type="button" class="menu-item" data-action="file-exit"><img src="/resources/icons/close_panel.png" alt=""><span>Exit</span></button>
+          </div>
+        </div>
+
+        <div class="menu-root" data-menu="actions">
+          <button type="button" class="menu-trigger" aria-haspopup="true">Actions</button>
+          <div class="menu-dropdown" role="menu">
+            <button type="button" class="menu-item" data-action="toggle-log"><img src="/resources/icons/log_file.png" alt=""><span>Show log</span><kbd>F4</kbd></button>
+            <div class="menu-sep"></div>
+            <button type="button" class="menu-item" data-action="compare"><img src="/resources/icons/compare.png" alt=""><span>Start comparison</span><kbd>F5</kbd></button>
+            <div class="menu-sep"></div>
+            <button type="button" class="menu-item" data-action="cfg-cmp"><img src="/resources/icons/options_compare.png" alt=""><span>Comparison settings</span><kbd>F6</kbd></button>
+            <button type="button" class="menu-item" data-action="cfg-filter"><img src="/resources/icons/options_filter.png" alt=""><span>Filter settings</span><kbd>F7</kbd></button>
+            <button type="button" class="menu-item" data-action="cfg-sync"><img src="/resources/icons/options_sync.png" alt=""><span>Synchronization settings</span><kbd>F8</kbd></button>
+            <div class="menu-sep"></div>
+            <button type="button" class="menu-item" data-action="sync"><img src="/resources/icons/start_sync.png" alt=""><span>Start synchronization</span><kbd>F9</kbd></button>
+          </div>
+        </div>
+
+        <div class="menu-root" data-menu="tools">
+          <button type="button" class="menu-trigger" aria-haspopup="true">Tools</button>
+          <div class="menu-dropdown" role="menu">
+            <button type="button" class="menu-item" data-action="options"><img src="/resources/icons/settings.png" alt=""><span>Options...</span><kbd>Ctrl+,</kbd></button>
+            <div class="menu-sep"></div>
+            <button type="button" class="menu-item" data-action="find"><img src="/resources/icons/find_sicon.png" alt=""><span>Find...</span><kbd>Ctrl+F</kbd></button>
+            <button type="button" class="menu-item" data-action="export-csv"><img src="/resources/icons/item_copy_sicon.png" alt=""><span>Export file list (CSV)</span></button>
+            <div class="menu-sep"></div>
+            <button type="button" class="menu-item" data-action="toggle-theme"><img src="/resources/icons/theme-default.png" alt=""><span id="menuThemeLabel">Switch Theme</span></button>
+            <button type="button" class="menu-item" data-action="toggle-sidebar"><img src="/resources/icons/viewtype_sync_action.png" alt=""><span>Show / Hide Sidebar</span></button>
+            <button type="button" class="menu-item" data-action="reset-layout"><img src="/resources/icons/reset_sicon.png" alt=""><span>Reset layout</span></button>
+          </div>
+        </div>
+
+        <div class="menu-root" data-menu="help">
+          <button type="button" class="menu-trigger" aria-haspopup="true">Help</button>
+          <div class="menu-dropdown" role="menu">
+            <button type="button" class="menu-item" data-action="help"><img src="/resources/icons/help.png" alt=""><span>View help</span><kbd>F1</kbd></button>
+            <div class="menu-sep"></div>
+            <button type="button" class="menu-item" data-action="about"><img src="/resources/icons/about.png" alt=""><span>About MuthuFileSync</span><kbd>Shift+F1</kbd></button>
+          </div>
+        </div>
+
+        <!-- Dedicated cyan-highlighted Rclone menu -->
+        <div class="menu-root menu-root-rclone" data-menu="rclone">
+          <button type="button" class="menu-trigger menu-trigger-rclone" aria-haspopup="true">
+            <span>Rclone</span>
+          </button>
+          <div class="menu-dropdown menu-dropdown-rclone" role="menu">
+            <button type="button" class="menu-item" data-action="rclone-resync">
+              <img src="/resources/icons/sync_twoway.png" alt="">
+              <span>First Sync / Resync Baseline (Two-way)</span>
+              <span class="rc-tag">rclone</span>
+            </button>
+            <button type="button" class="menu-item" data-action="rclone-quota">
+              <img src="/resources/icons/cloud_small.png" alt="">
+              <span>Check Cloud Quota (rclone about)</span>
+              <span class="rc-tag">rclone</span>
+            </button>
+            <div class="menu-sep"></div>
+            <button type="button" class="menu-item" data-action="rclone-storage-diag">
+              <img src="/resources/icons/drive.png" alt="">
+              <span>Local Storage &amp; SD Card Access</span>
+              <span class="rc-tag">rclone</span>
+            </button>
+            <button type="button" class="menu-item" data-action="rclone-info">
+              <img src="/resources/icons/command_line.png" alt="">
+              <span>rclone Version &amp; Config Paths Info</span>
+              <span class="rc-tag">rclone</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="menubar-right">
+        <span id="activeJobBadge" class="active-job-badge" title="Active configuration">Untitled</span>
+        <button type="button" class="theme-chip" id="btnThemeToggle" title="Toggle Dark / Light theme">
+          <img id="themeChipIcon" src="/resources/icons/theme-default.png" alt="">
+        </button>
+      </div>
+    </nav>
+
+    <!-- Main Workspace: Left Sidebar (Config + Overview) | Right Content -->
+    <div class="workspace" id="workspace">
+      <!-- Mobile backdrop for sidebar drawer -->
+      <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
+
+      <!-- Left Sidebar: Configuration + Overview -->
+      <aside class="sidebar" id="sidebar" aria-label="Configuration and Overview">
+        <!-- Configuration Panel -->
+        <section class="aui-panel cfg-panel" id="panelConfig">
+          <div class="aui-caption">
+            <span>Configuration</span>
+            <button type="button" class="caption-btn mobile-only" id="btnCloseSidebar" title="Close">&times;</button>
+          </div>
+          <div class="cfg-toolbar">
+            <button type="button" class="cfg-tb-btn" id="btnCfgNew" title="New configuration (Ctrl+N)">
+              <img src="/resources/icons/cfg_new.png" alt="">
+              <span>New</span>
+            </button>
+            <button type="button" class="cfg-tb-btn" id="btnCfgOpen" title="Open configuration (Ctrl+O)">
+              <img src="/resources/icons/cfg_load.png" alt="">
+              <span>Open...</span>
+            </button>
+            <button type="button" class="cfg-tb-btn" id="btnCfgSave" title="Save configuration (Ctrl+S)">
+              <img src="/resources/icons/cfg_save.png" alt="">
+              <span>Save</span>
+            </button>
+            <button type="button" class="cfg-tb-btn" id="btnCfgSaveAs" title="Save as...">
+              <img src="/resources/icons/cfg_batch.png" alt="">
+              <span>Save as...</span>
+            </button>
+          </div>
+          <div class="cfg-list-wrap">
+            <table class="ffs-table cfg-table" id="cfgTable">
+              <thead>
+                <tr>
+                  <th class="col-name">Name</th>
+                  <th class="col-sync">Last sync</th>
+                </tr>
+              </thead>
+              <tbody id="cfgTableBody">
+                <tr class="empty-row"><td colspan="2">No saved profiles</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <div class="h-splitter" id="sidebarHSplitter" title="Resize Configuration / Overview"></div>
+
+        <!-- Overview Panel -->
+        <section class="aui-panel overview-panel" id="panelOverview">
+          <div class="aui-caption">
+            <span>Overview</span>
+            <button type="button" class="caption-btn" id="btnOverviewReset" title="Show all folders" hidden>All</button>
+          </div>
+          <div class="overview-wrap">
+            <table class="ffs-table overview-table" id="overviewTable">
+              <thead>
+                <tr>
+                  <th class="col-folder">Folder</th>
+                  <th class="col-items num">Items</th>
+                  <th class="col-bytes num">Bytes</th>
+                </tr>
+              </thead>
+              <tbody id="overviewTableBody">
+                <tr class="empty-row"><td colspan="3">Run Compare (F5) to view overview</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </aside>
+
+      <div class="v-splitter" id="mainVSplitter" title="Resize Sidebar"></div>
+
+      <!-- Right Main Content Area -->
+      <main class="main-area" id="mainArea">
+        <!-- Top Header Toolbar: [Compare (F5)] | [F6][▸] [F7][▸] [F8][▸] | [Synchronize (F9)] -->
+        <header class="top-buttons-panel" id="panelTopButtons">
+          <div class="top-btn-group top-btn-left">
+            <button type="button" class="big-action-btn btn-compare" id="btnCompare" title="Start comparison (F5)">
+              <img src="/resources/icons/compare.png" alt="">
+              <span>Compare</span>
+            </button>
+            <button type="button" class="big-action-btn btn-stop" id="btnTopCancel" title="Stop current operation" hidden>
+              <img src="/resources/icons/msg_error.png" alt="">
+              <span>Cancel</span>
+            </button>
+          </div>
+
+          <div class="top-gear-group">
+            <div class="split-btn" data-split="cmp">
+              <button type="button" class="gear-btn" id="btnCmpSettings" title="Comparison settings (F6)">
+                <img src="/resources/icons/options_compare.png" alt="">
+              </button>
+              <button type="button" class="split-arrow" id="btnCmpContext" title="Quick comparison variant" aria-haspopup="true">&#9662;</button>
+            </div>
+
+            <div class="split-btn" data-split="filter">
+              <button type="button" class="gear-btn" id="btnFilterSettings" title="Filter settings (F7)">
+                <img src="/resources/icons/options_filter.png" alt="">
+              </button>
+              <button type="button" class="split-arrow" id="btnFilterContext" title="Quick filter actions" aria-haspopup="true">&#9662;</button>
+            </div>
+
+            <div class="split-btn" data-split="sync">
+              <button type="button" class="gear-btn" id="btnSyncSettings" title="Synchronization settings (F8)">
+                <img src="/resources/icons/options_sync.png" alt="">
+              </button>
+              <button type="button" class="split-arrow" id="btnSyncContext" title="Quick sync variant" aria-haspopup="true">&#9662;</button>
+            </div>
+          </div>
+
+          <div class="top-btn-group top-btn-right">
+            <button type="button" class="big-action-btn btn-sync" id="btnSync" title="Start synchronization (F9)">
+              <img src="/resources/icons/start_sync.png" alt="">
+              <span>Synchronize</span>
+            </button>
+          </div>
+        </header>
+
+        <!-- Folder Pairs Bar -->
+        <section class="folder-pairs-panel" id="panelFolderPairs" aria-label="Folder Pairs">
+          <div id="folderPairsList" class="folder-pairs-list"></div>
+        </section>
+
+        <!-- Center 7-Column Grid -->
+        <section class="grid-panel" id="panelCenter">
+          <div class="grid-scroll" id="fileGridScroll">
+            <table class="ffs-grid" id="fileGrid" aria-label="Comparison Results">
+              <thead>
+                <tr class="group-header">
+                  <th colspan="3" class="side-head side-head-l" id="leftSideHeader">Left Folder</th>
+                  <th class="center-head">Action</th>
+                  <th colspan="3" class="side-head side-head-r" id="rightSideHeader">Right Folder</th>
+                </tr>
+                <tr class="col-header">
+                  <th class="col-l-name sortable" data-sort="name">Name <span class="sort-ind"></span></th>
+                  <th class="col-l-size num sortable" data-sort="leftSize">Size <span class="sort-ind"></span></th>
+                  <th class="col-l-date num sortable" data-sort="leftDate">Date <span class="sort-ind"></span></th>
+                  <th class="col-action sortable" data-sort="action" title="Select / Change sync action">&#8644; <span class="sort-ind"></span></th>
+                  <th class="col-r-name sortable" data-sort="name">Name <span class="sort-ind"></span></th>
+                  <th class="col-r-size num sortable" data-sort="rightSize">Size <span class="sort-ind"></span></th>
+                  <th class="col-r-date num sortable" data-sort="rightDate">Date <span class="sort-ind"></span></th>
+                </tr>
+              </thead>
+              <tbody id="fileGridBody">
+                <tr class="grid-empty-row">
+                  <td colspan="7">
+                    <div class="empty-state">
+                      <img src="/resources/icons/FreeFileSync.png" alt="">
+                      <div>Select left and right folders above, then press <strong>Compare (F5)</strong>.</div>
+                    </div>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <!-- Grid Summary Bar -->
+          <div class="grid-summary-bar" id="gridSummaryBar">
+            <div class="sum-side sum-left">
+              <span class="sum-chip" title="Left folders"><img src="/resources/icons/root_folder.png" alt=""><span id="sumLeftDirs">0</span></span>
+              <span class="sum-chip" title="Left files"><img src="/resources/icons/file_plus_16.png" alt=""><span id="sumLeftFiles">0</span></span>
+              <span class="sum-bytes" id="sumLeftBytes">0 B</span>
+            </div>
+            <div class="sum-center" id="sumCenterText">Ready</div>
+            <div class="sum-side sum-right">
+              <span class="sum-chip" title="Right folders"><img src="/resources/icons/root_folder.png" alt=""><span id="sumRightDirs">0</span></span>
+              <span class="sum-chip" title="Right files"><img src="/resources/icons/file_plus_16.png" alt=""><span id="sumRightFiles">0</span></span>
+              <span class="sum-bytes" id="sumRightBytes">0 B</span>
+            </div>
+          </div>
+
+          <!-- Ctrl+F Find Bar -->
+          <div class="search-bar" id="searchBar" hidden>
+            <button type="button" class="icon-btn" id="btnHideSearch" title="Close search bar (Esc)">
+              <img src="/resources/icons/close_panel.png" alt="&times;">
+            </button>
+            <label for="searchInput">Find:</label>
+            <input type="text" id="searchInput" placeholder="Filter by file or folder name..." autocomplete="off">
+            <label class="match-case-lbl">
+              <input type="checkbox" id="searchMatchCase"> Match case
+            </label>
+            <span class="search-count" id="searchCount"></span>
+          </div>
+        </section>
+
+        <!-- Bottom Footer: [Show log (F4)] | [Select view dynamic toggles] | [Static 7-col Statistics] -->
+        <footer class="footer-bar" id="panelFooter">
+          <div class="footer-left">
+            <button type="button" class="log-toggle-btn" id="btnToggleLog" title="Show log (F4)">
+              <img src="/resources/icons/log_file.png" alt="">
+              <span>Log</span>
+            </button>
+          </div>
+
+          <div class="footer-center" id="viewFilterBar">
+            <button type="button" class="vf-btn vf-mode" id="btnViewType" title="Switch view mode: Sync Actions / Comparison Results">
+              <img src="/resources/icons/viewtype_sync_action.png" alt="">
+            </button>
+            <span class="vf-sep"></span>
+            <div class="vf-buttons" id="vfButtons"></div>
+            <button type="button" class="vf-arrow" id="btnViewFilterContext" title="View filter options" aria-haspopup="true">&#9662;</button>
+          </div>
+
+          <!-- Static 7-column symmetric Statistics panel -->
+          <div class="footer-stats" id="statsPanel" aria-label="Synchronization Statistics">
+            <div class="stat-cell" title="Delete left"><img src="/resources/icons/so_delete_left_sicon.png" alt=""><span id="statDelL">0</span></div>
+            <div class="stat-cell" title="Update left"><img src="/resources/icons/so_update_left_sicon.png" alt=""><span id="statUpdL">0</span></div>
+            <div class="stat-cell" title="Create left"><img src="/resources/icons/so_create_left_sicon.png" alt=""><span id="statCreL">0</span></div>
+            <div class="stat-cell stat-data" title="Total data to transfer"><img src="/resources/icons/data.png" alt=""><span id="statData">0 B</span></div>
+            <div class="stat-cell" title="Create right"><img src="/resources/icons/so_create_right_sicon.png" alt=""><span id="statCreR">0</span></div>
+            <div class="stat-cell" title="Update right"><img src="/resources/icons/so_update_right_sicon.png" alt=""><span id="statUpdR">0</span></div>
+            <div class="stat-cell" title="Delete right"><img src="/resources/icons/so_delete_right_sicon.png" alt=""><span id="statDelR">0</span></div>
+          </div>
+        </footer>
+      </main>
+    </div>
+  </div>
+
+  <!-- Floating Context Menu -->
+  <div id="contextMenu" class="context-menu" role="menu" hidden></div>
+
+  <!-- Modal Root -->
+  <div id="modalRoot" class="modal-root" hidden></div>
+
+  <!-- Toast Stack -->
+  <div id="toastStack" class="toast-stack" aria-live="polite"></div>
+
+  <script type="module" src="/js/main_dlg.js"></script>
+</body>
+</html>
