@@ -7,7 +7,7 @@ import { LOGS_DIR, TEMP_DIR, ensureDirSync } from './mfs_paths.mjs';
 import { escapeHtml, formatBytes, formatDurationMs, formatTimestamp, formatTimestampShort, sanitizeFileName } from './base_tools.mjs';
 import { getSyncResultLabel, TaskResult } from './return_codes.mjs';
 import { isCloudSpec, joinSpec } from './afs/abstract.mjs';
-import { rcloneCopyTo, rcloneDeleteFile, rcloneLsJson } from './afs/rclone.mjs';
+import { rcloneCat, rcloneCopyTo, rcloneDeleteFile, rcloneLsJson } from './afs/rclone.mjs';
 
 export function generateLogFileName(logFormat = 'html', summary = {}) {
   const jobName = sanitizeFileName(summary.jobName || 'MuthuFileSync', 'MuthuFileSync');
@@ -260,4 +260,41 @@ export function deleteLocalLog(logFileNameOrPath, folderPath = LOGS_DIR) {
     return true;
   }
   return false;
+}
+
+/**
+ * Unified log reader supporting both local folders and rclone cloud specs.
+ */
+export async function readLog(nameOrPath, folderSpec = LOGS_DIR) {
+  const folder = (folderSpec && String(folderSpec).trim()) || LOGS_DIR;
+  if (isCloudSpec(folder) || isCloudSpec(nameOrPath)) {
+    const target = isCloudSpec(nameOrPath)
+      ? String(nameOrPath).trim()
+      : joinSpec(folder, path.posix.basename(String(nameOrPath || '').replace(/\\/g, '/')));
+    const name = path.posix.basename(target.replace(/\\/g, '/').replace(/^[^:]+:/, ''));
+    const content = await rcloneCat(target);
+    return {
+      name,
+      path: target,
+      content,
+      format: name.toLowerCase().endsWith('.html') ? 'html' : 'text',
+      isCloud: true,
+    };
+  }
+  return { ...readLocalLog(nameOrPath, folder), isCloud: false };
+}
+
+/**
+ * Unified log deleter supporting both local folders and rclone cloud specs.
+ */
+export async function deleteLog(nameOrPath, folderSpec = LOGS_DIR) {
+  const folder = (folderSpec && String(folderSpec).trim()) || LOGS_DIR;
+  if (isCloudSpec(folder) || isCloudSpec(nameOrPath)) {
+    const target = isCloudSpec(nameOrPath)
+      ? String(nameOrPath).trim()
+      : joinSpec(folder, path.posix.basename(String(nameOrPath || '').replace(/\\/g, '/')));
+    await rcloneDeleteFile(target);
+    return true;
+  }
+  return deleteLocalLog(nameOrPath, folder);
 }

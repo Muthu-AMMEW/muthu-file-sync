@@ -7,7 +7,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { exec } from 'node:child_process';
-import { isCloudSpec, joinSpec } from '../afs/abstract.mjs';
+import { getDeviceKey, isCloudSpec, joinSpec } from '../afs/abstract.mjs';
+import { clampInt, normalizeSlashes } from '../base_tools.mjs';
 import { moveToRecycleBin } from '../afs/native.mjs';
 import {
   rcloneBisync,
@@ -154,8 +155,46 @@ function checkDeleteSafetyLock(selectedRows, totalRows, mainCfg) {
   return { ok: true, deleteCount };
 }
 
+function getRelDepth(relPath) {
+  const norm = normalizeSlashes(relPath).replace(/^\/+|\/+$/g, '');
+  if (!norm) return 0;
+  return norm.split('/').length;
+}
+
+function hasDeletedAncestor(deletedDirs, pairIndex, side, relPath) {
+  const norm = normalizeSlashes(relPath).replace(/^\/+|\/+$/g, '');
+  const parts = norm.split('/');
+  for (let i = 1; i < parts.length; i++) {
+    const ancestor = parts.slice(0, i).join('/');
+    if (deletedDirs.has(`${pairIndex}:${side}:${ancestor}`)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function resolveFileConcurrency(mainCfg, pairs) {
+  const base = clampInt(mainCfg.rcloneTransfers ?? 4, 1, 32, 4);
+  const devMap = mainCfg.deviceParallelOps && typeof mainCfg.deviceParallelOps === 'object'
+    ? mainCfg.deviceParallelOps
+    : {};
+  let maxDev = 0;
+  for (const p of pairs) {
+    for (const spec of [p.folderPathPhraseLeft, p.folderPathPhraseRight]) {
+      const key = getDeviceKey(spec);
+      const val = clampInt(devMap[key], 1, 32, 0);
+      if (val > maxDev) maxDev = val;
+    }
+  }
+  return clampInt(maxDev > 0 ? Math.max(base, maxDev) : base, 1, 32, 4);
+}
+
 /**
  * Synchronize using explicit compared rows (supports per-row overrides, versioning, Recycle Bin).
+ * Ordering:
+ *   1. Create directories shallowest-first.
+ *   2. Create / overwrite files with bounded parallel concurrency (1..32).
+ *   3. Delete items deepest-path-first (skipping children whose parent dir was already deleted).
  */
 export async function syncFromComparisonRows({
   mainCfg,
@@ -190,7 +229,8 @@ export async function syncFromComparisonRows({
     statusHandler.log(level, text);
   };
 
-  log('info', `Starting synchronization (${selectedRows.length} planned operation(s))...`);
+  const concurrency = resolveFileConcurrency(mainCfg, pairs);
+  log('info', `Starting synchronization (${selectedRows.length} planned operation(s), parallel=${concurrency})...`);
 
   const bytesTotal = selectedRows.reduce((acc, r) => {
     if (r.action === SyncOperation.CREATE_RIGHT || r.action === SyncOperation.OVERWRITE_RIGHT) return acc + (r.left?.size || 0);
@@ -202,6 +242,7 @@ export async function syncFromComparisonRows({
   let bytesProcessed = 0;
   let errorCount = 0;
   let warnCount = 0;
+  let fatalError = null;
   const maxRetries = Math.max(0, Number(mainCfg.autoRetryCount) || 0);
   const retryDelayMs = Math.max(0, Number(mainCfg.autoRetryDelaySec) || 5) * 1000;
 
@@ -224,88 +265,169 @@ export async function syncFromComparisonRows({
     }
   }
 
-  try {
-    for (const row of selectedRows) {
-      if (statusHandler.isCancelled()) break;
-      const pair = pairs[row.pairIndex];
-      if (!pair) continue;
+  // Partition & sort operations for safe ordering
+  const createDirs = [];
+  const fileOps = [];
+  const deleteOps = [];
 
-      const leftSpec = pair.folderPathPhraseLeft.trim();
-      const rightSpec = pair.folderPathPhraseRight.trim();
-      const syncCfg = pair.localSyncCfg || mainCfg.syncCfg || {};
-      const lTarget = joinSpec(leftSpec, row.relPath);
-      const rTarget = joinSpec(rightSpec, row.relPath);
+  for (const row of selectedRows) {
+    if (row.action === SyncOperation.DELETE_LEFT || row.action === SyncOperation.DELETE_RIGHT) {
+      deleteOps.push(row);
+    } else if (row.isDir && (row.action === SyncOperation.CREATE_LEFT || row.action === SyncOperation.CREATE_RIGHT)) {
+      createDirs.push(row);
+    } else {
+      fileOps.push(row);
+    }
+  }
 
-      statusHandler.update({
-        currentItem: row.relPath,
-        statusText: `${row.action.replace('SO_', '').replace(/_/g, ' ')}: ${row.relPath}`,
-      });
+  // Shallowest-first for directory creation
+  createDirs.sort((a, b) => getRelDepth(a.relPath) - getRelDepth(b.relPath) || String(a.relPath).localeCompare(String(b.relPath)));
+  // Deepest-first for deletions (files before parent dirs at deeper depth, parents last)
+  deleteOps.sort((a, b) => {
+    const d = getRelDepth(b.relPath) - getRelDepth(a.relPath);
+    if (d !== 0) return d;
+    if (Boolean(a.isDir) !== Boolean(b.isDir)) return a.isDir ? 1 : -1;
+    return String(b.relPath).localeCompare(String(a.relPath));
+  });
 
-      let attempt = 0;
-      let ok = false;
-      while (!ok && !statusHandler.isCancelled()) {
-        try {
-          if (row.action === SyncOperation.CREATE_RIGHT) {
-            if (row.isDir) {
-              if (isCloudSpec(rTarget)) await rcloneMkdir(rTarget);
-              else fs.mkdirSync(rTarget, { recursive: true });
-            } else {
-              await copyFileAny(lTarget, rTarget);
-            }
-            log('success', `Created right: ${row.relPath}`);
-          } else if (row.action === SyncOperation.CREATE_LEFT) {
-            if (row.isDir) {
-              if (isCloudSpec(lTarget)) await rcloneMkdir(lTarget);
-              else fs.mkdirSync(lTarget, { recursive: true });
-            } else {
-              await copyFileAny(rTarget, lTarget);
-            }
-            log('success', `Created left: ${row.relPath}`);
-          } else if (row.action === SyncOperation.OVERWRITE_RIGHT) {
-            await backupBeforeOverwrite(rTarget, row.relPath, syncCfg, syncTimestamp);
-            await copyFileAny(lTarget, rTarget);
-            log('success', `Updated right: ${row.relPath}`);
-          } else if (row.action === SyncOperation.OVERWRITE_LEFT) {
-            await backupBeforeOverwrite(lTarget, row.relPath, syncCfg, syncTimestamp);
-            await copyFileAny(rTarget, lTarget);
-            log('success', `Updated left: ${row.relPath}`);
-          } else if (row.action === SyncOperation.DELETE_RIGHT) {
-            await deleteItemAny(rTarget, row.relPath, row.isDir, syncCfg, syncTimestamp);
-            log('info', `Deleted right: ${row.relPath}`);
-          } else if (row.action === SyncOperation.DELETE_LEFT) {
-            await deleteItemAny(lTarget, row.relPath, row.isDir, syncCfg, syncTimestamp);
-            log('info', `Deleted left: ${row.relPath}`);
-          }
-          ok = true;
-        } catch (err) {
-          attempt++;
-          if (attempt <= maxRetries && !statusHandler.isCancelled()) {
-            log('warning', `Retry ${attempt}/${maxRetries} for "${row.relPath}": ${err.message}`);
-            await new Promise((r) => setTimeout(r, retryDelayMs));
+  const recordProgress = (row) => {
+    itemsProcessed++;
+    if (row.action === SyncOperation.CREATE_RIGHT || row.action === SyncOperation.OVERWRITE_RIGHT) {
+      bytesProcessed += row.left?.size || 0;
+    } else if (row.action === SyncOperation.CREATE_LEFT || row.action === SyncOperation.OVERWRITE_LEFT) {
+      bytesProcessed += row.right?.size || 0;
+    }
+    const elapsedSec = Math.max(0.1, statusHandler.getElapsedMs() / 1000);
+    statusHandler.update({
+      itemsProcessed,
+      bytesProcessed,
+      speedBps: Math.round(bytesProcessed / elapsedSec),
+    });
+  };
+
+  const executeRow = async (row, deletedDirs = null) => {
+    if (statusHandler.isCancelled() || fatalError) return;
+    const pair = pairs[row.pairIndex];
+    if (!pair) {
+      recordProgress(row);
+      return;
+    }
+
+    const leftSpec = pair.folderPathPhraseLeft.trim();
+    const rightSpec = pair.folderPathPhraseRight.trim();
+    const syncCfg = pair.localSyncCfg || mainCfg.syncCfg || {};
+    const lTarget = joinSpec(leftSpec, row.relPath);
+    const rTarget = joinSpec(rightSpec, row.relPath);
+
+    // Skip child deletions whose parent directory was already deleted/purged
+    if (deletedDirs && (row.action === SyncOperation.DELETE_LEFT || row.action === SyncOperation.DELETE_RIGHT)) {
+      const side = row.action === SyncOperation.DELETE_LEFT ? 'left' : 'right';
+      if (hasDeletedAncestor(deletedDirs, row.pairIndex, side, row.relPath)) {
+        log('info', `Skipped child delete (parent already removed): ${row.relPath}`);
+        recordProgress(row);
+        return;
+      }
+    }
+
+    statusHandler.update({
+      currentItem: row.relPath,
+      statusText: `${row.action.replace('SO_', '').replace(/_/g, ' ')}: ${row.relPath}`,
+    });
+
+    let attempt = 0;
+    let ok = false;
+    while (!ok && !statusHandler.isCancelled() && !fatalError) {
+      try {
+        if (row.action === SyncOperation.CREATE_RIGHT) {
+          if (row.isDir) {
+            if (isCloudSpec(rTarget)) await rcloneMkdir(rTarget);
+            else fs.mkdirSync(rTarget, { recursive: true });
           } else {
-            errorCount++;
-            log('error', `Failed "${row.relPath}" (${row.action}): ${err.message}`);
-            if (!mainCfg.ignoreErrors) {
-              throw err;
-            }
-            break;
+            await copyFileAny(lTarget, rTarget);
           }
+          log('success', `Created right: ${row.relPath}`);
+        } else if (row.action === SyncOperation.CREATE_LEFT) {
+          if (row.isDir) {
+            if (isCloudSpec(lTarget)) await rcloneMkdir(lTarget);
+            else fs.mkdirSync(lTarget, { recursive: true });
+          } else {
+            await copyFileAny(rTarget, lTarget);
+          }
+          log('success', `Created left: ${row.relPath}`);
+        } else if (row.action === SyncOperation.OVERWRITE_RIGHT) {
+          await backupBeforeOverwrite(rTarget, row.relPath, syncCfg, syncTimestamp);
+          await copyFileAny(lTarget, rTarget);
+          log('success', `Updated right: ${row.relPath}`);
+        } else if (row.action === SyncOperation.OVERWRITE_LEFT) {
+          await backupBeforeOverwrite(lTarget, row.relPath, syncCfg, syncTimestamp);
+          await copyFileAny(rTarget, lTarget);
+          log('success', `Updated left: ${row.relPath}`);
+        } else if (row.action === SyncOperation.DELETE_RIGHT) {
+          await deleteItemAny(rTarget, row.relPath, row.isDir, syncCfg, syncTimestamp);
+          if (deletedDirs && row.isDir) {
+            deletedDirs.add(`${row.pairIndex}:right:${normalizeSlashes(row.relPath).replace(/^\/+|\/+$/g, '')}`);
+          }
+          log('info', `Deleted right: ${row.relPath}`);
+        } else if (row.action === SyncOperation.DELETE_LEFT) {
+          await deleteItemAny(lTarget, row.relPath, row.isDir, syncCfg, syncTimestamp);
+          if (deletedDirs && row.isDir) {
+            deletedDirs.add(`${row.pairIndex}:left:${normalizeSlashes(row.relPath).replace(/^\/+|\/+$/g, '')}`);
+          }
+          log('info', `Deleted left: ${row.relPath}`);
+        }
+        ok = true;
+      } catch (err) {
+        attempt++;
+        if (attempt <= maxRetries && !statusHandler.isCancelled()) {
+          log('warning', `Retry ${attempt}/${maxRetries} for "${row.relPath}": ${err.message}`);
+          await new Promise((r) => setTimeout(r, retryDelayMs));
+        } else {
+          errorCount++;
+          log('error', `Failed "${row.relPath}" (${row.action}): ${err.message}`);
+          if (!mainCfg.ignoreErrors) {
+            fatalError = err;
+          }
+          break;
         }
       }
+    }
 
-      itemsProcessed++;
-      if (row.action === SyncOperation.CREATE_RIGHT || row.action === SyncOperation.OVERWRITE_RIGHT) {
-        bytesProcessed += row.left?.size || 0;
-      } else if (row.action === SyncOperation.CREATE_LEFT || row.action === SyncOperation.OVERWRITE_LEFT) {
-        bytesProcessed += row.right?.size || 0;
-      }
+    recordProgress(row);
+  };
 
-      const elapsedSec = Math.max(0.1, statusHandler.getElapsedMs() / 1000);
-      statusHandler.update({
-        itemsProcessed,
-        bytesProcessed,
-        speedBps: Math.round(bytesProcessed / elapsedSec),
+  try {
+    // Stage 1: Create directories shallowest-first (sequential for safe parent creation)
+    for (const row of createDirs) {
+      if (statusHandler.isCancelled() || fatalError) break;
+      await executeRow(row);
+    }
+
+    // Stage 2: Create / overwrite files with bounded concurrency (1..32)
+    if (!statusHandler.isCancelled() && !fatalError && fileOps.length > 0) {
+      let nextIdx = 0;
+      const workerCount = Math.min(concurrency, fileOps.length);
+      const workers = Array.from({ length: workerCount }, async () => {
+        while (nextIdx < fileOps.length && !statusHandler.isCancelled() && !fatalError) {
+          const idx = nextIdx++;
+          const row = fileOps[idx];
+          if (!row) break;
+          await executeRow(row);
+        }
       });
+      await Promise.all(workers);
+    }
+
+    // Stage 3: Delete items deepest-path-first (tracking deleted parent dirs)
+    if (!statusHandler.isCancelled() && !fatalError && deleteOps.length > 0) {
+      const deletedDirs = new Set();
+      for (const row of deleteOps) {
+        if (statusHandler.isCancelled() || fatalError) break;
+        await executeRow(row, deletedDirs);
+      }
+    }
+
+    if (fatalError) {
+      throw fatalError;
     }
 
     // Prune versioning folders according to retention limits

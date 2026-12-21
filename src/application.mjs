@@ -34,7 +34,7 @@ import {
   loadIcons,
 } from './icon_buffer.mjs';
 import { statusHandler } from './status_handler.mjs';
-import { deleteLocalLog, listLogs, readLocalLog } from './log_file.mjs';
+import { deleteLog, listLogs, readLog } from './log_file.mjs';
 import {
   browseLocalDir,
   createLocalDir,
@@ -50,12 +50,14 @@ import {
   cancelAllRclone,
   rcloneAbout,
   rcloneConfigPaths,
+  rcloneMkdir,
   rcloneVersion,
 } from './afs/rclone.mjs';
 import {
   browseCloudDir,
   createCloudAccount,
   deleteCloudAccount,
+  getAuthStatus,
   getCloudProviders,
   listConfiguredAccounts,
   reconnectCloudAccount,
@@ -544,6 +546,17 @@ async function handleApi(req, res, urlObj) {
       return sendJson(res, 200, { ok: true, ...(await browseCloudDir(spec, { includeFiles })) });
     }
 
+    if (method === 'GET' && pathname === '/api/cloud/auth-status') {
+      return sendJson(res, 200, { ok: true, auth: getAuthStatus() });
+    }
+
+    if (method === 'POST' && pathname === '/api/cloud/mkdir') {
+      const body = await readJsonBody(req);
+      if (!body.spec) return sendError(res, 400, 'spec is required');
+      await rcloneMkdir(body.spec);
+      return sendJson(res, 200, { ok: true, spec: body.spec });
+    }
+
     if (method === 'GET' && pathname === '/api/cloud/quota') {
       const spec = searchParams.get('spec') || '';
       if (!spec) return sendError(res, 400, 'spec query param is required');
@@ -562,13 +575,13 @@ async function handleApi(req, res, urlObj) {
       const name = searchParams.get('name') || '';
       const folder = searchParams.get('folder') || readGlobalConfig().logFolderPhrase || LOGS_DIR;
       if (!name) return sendError(res, 400, 'name query param is required');
-      return sendJson(res, 200, { ok: true, log: readLocalLog(name, folder) });
+      return sendJson(res, 200, { ok: true, log: await readLog(name, folder) });
     }
 
     if (method === 'DELETE' && pathname.startsWith('/api/logs/')) {
       const name = decodeURIComponent(pathname.slice('/api/logs/'.length));
       const folder = searchParams.get('folder') || readGlobalConfig().logFolderPhrase || LOGS_DIR;
-      return sendJson(res, 200, { ok: true, deleted: deleteLocalLog(name, folder) });
+      return sendJson(res, 200, { ok: true, deleted: await deleteLog(name, folder) });
     }
 
     // ------------------------------------------------------------------

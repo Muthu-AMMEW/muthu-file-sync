@@ -6,6 +6,75 @@ import { safeJsonParse, sanitizeFileName } from '../base_tools.mjs';
 
 let cachedProviders = null;
 
+// Live OAuth setup state polled by GET /api/cloud/auth-status
+const MAX_AUTH_LOGS = 120;
+const authState = {
+  running: false,
+  action: '',      // 'create' | 'reconnect'
+  remoteName: '',
+  type: '',
+  authUrl: '',
+  logs: [],
+  error: null,
+  done: false,
+  startedAt: null,
+  finishedAt: null,
+};
+
+function startAuthTracking(action, remoteName, type = '') {
+  authState.running = true;
+  authState.action = action;
+  authState.remoteName = remoteName;
+  authState.type = type;
+  authState.authUrl = '';
+  authState.logs = [];
+  authState.error = null;
+  authState.done = false;
+  authState.startedAt = new Date().toISOString();
+  authState.finishedAt = null;
+}
+
+function recordAuthLine(line) {
+  const clean = String(line ?? '').trim();
+  if (!clean) return;
+  authState.logs.push({ time: new Date().toISOString(), text: clean });
+  if (authState.logs.length > MAX_AUTH_LOGS) {
+    authState.logs.shift();
+  }
+  const localMatch = clean.match(/http:\/\/127\.0\.0\.1:\d+\/auth\S*/i);
+  const httpsMatch = !localMatch ? clean.match(/https:\/\/\S+/i) : null;
+  const rawUrl = localMatch?.[0] || httpsMatch?.[0] || '';
+  if (rawUrl) {
+    const cleanedUrl = rawUrl.replace(/[).,;"'\]>]+$/, '');
+    // Prefer local rclone auth link if found, otherwise keep latest HTTPS link
+    if (localMatch || !authState.authUrl) {
+      authState.authUrl = cleanedUrl;
+    }
+  }
+}
+
+function finishAuthTracking(error = null) {
+  authState.running = false;
+  authState.done = !error;
+  authState.error = error ? String(error.message || error) : null;
+  authState.finishedAt = new Date().toISOString();
+}
+
+export function getAuthStatus() {
+  return {
+    running: authState.running,
+    action: authState.action,
+    remoteName: authState.remoteName,
+    type: authState.type,
+    authUrl: authState.authUrl,
+    logs: authState.logs.slice(-MAX_AUTH_LOGS),
+    error: authState.error,
+    done: authState.done,
+    startedAt: authState.startedAt,
+    finishedAt: authState.finishedAt,
+  };
+}
+
 // Primary quick-access providers shown alongside "More Clouds" in Access Online Storage dialog
 const PRIMARY_TYPES = new Set(['drive', 'sftp', 'ftp']);
 
@@ -112,20 +181,33 @@ export async function createCloudAccount({ name, type, params = {}, allowOAuth =
     args.push('--non-interactive');
   }
 
-  const res = await rcloneRun(args, {
-    track: false,
-    timeoutMs: allowOAuth ? 180000 : 30000,
-  });
-
-  if (res.code !== 0) {
-    throw new Error(res.stderr.trim() || res.stdout.trim() || `Failed to create remote "${cleanName}"`);
+  startAuthTracking('create', cleanName, type);
+  let res;
+  try {
+    res = await rcloneRun(args, {
+      track: false,
+      timeoutMs: allowOAuth ? 180000 : 30000,
+      onStdoutLine: recordAuthLine,
+      onStderrLine: recordAuthLine,
+    });
+  } catch (err) {
+    finishAuthTracking(err);
+    throw err;
   }
 
+  if (res.code !== 0) {
+    const msg = res.stderr.trim() || res.stdout.trim() || `Failed to create remote "${cleanName}"`;
+    finishAuthTracking(new Error(msg));
+    throw new Error(msg);
+  }
+
+  finishAuthTracking(null);
   return {
     ok: true,
     name: cleanName,
     spec: `${cleanName}:`,
     type,
+    authUrl: authState.authUrl,
     output: res.stdout.trim(),
   };
 }
@@ -169,14 +251,26 @@ export async function deleteCloudAccount(name) {
 export async function reconnectCloudAccount(name) {
   const cleanName = String(name || '').replace(/:$/, '').trim();
   if (!cleanName) throw new Error('Remote name is required.');
-  const res = await rcloneRun(['config', 'reconnect', `${cleanName}:`], {
-    track: false,
-    timeoutMs: 180000,
-  });
-  if (res.code !== 0) {
-    throw new Error(res.stderr.trim() || `Failed to reconnect remote "${cleanName}"`);
+  startAuthTracking('reconnect', cleanName);
+  let res;
+  try {
+    res = await rcloneRun(['config', 'reconnect', `${cleanName}:`], {
+      track: false,
+      timeoutMs: 180000,
+      onStdoutLine: recordAuthLine,
+      onStderrLine: recordAuthLine,
+    });
+  } catch (err) {
+    finishAuthTracking(err);
+    throw err;
   }
-  return { ok: true, name: cleanName, output: res.stdout.trim() };
+  if (res.code !== 0) {
+    const msg = res.stderr.trim() || `Failed to reconnect remote "${cleanName}"`;
+    finishAuthTracking(new Error(msg));
+    throw new Error(msg);
+  }
+  finishAuthTracking(null);
+  return { ok: true, name: cleanName, authUrl: authState.authUrl, output: res.stdout.trim() };
 }
 
 /**

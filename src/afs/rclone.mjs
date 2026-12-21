@@ -319,6 +319,12 @@ export async function rcloneMkdir(targetSpec) {
   return res;
 }
 
+export async function rcloneCat(targetSpec, { timeoutMs = 60000, track = false } = {}) {
+  const res = await rcloneRun(['cat', targetSpec], { track, timeoutMs });
+  if (res.code !== 0) throw new Error(res.stderr.trim() || `rclone cat failed (exit ${res.code})`);
+  return res.stdout;
+}
+
 export async function rcloneSync(src, dst, {
   dryRun = false,
   filterArgs = [],
