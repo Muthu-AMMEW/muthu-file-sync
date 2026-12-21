@@ -1,0 +1,7 @@
+node_modules/
+dist/
+Logs/
+config.json
+rclone.conf
+.env
+*.log
