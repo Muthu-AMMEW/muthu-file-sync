@@ -10,17 +10,17 @@ import { openCloudSetupDialog } from './cloud_setup.js';
 const HIDDEN_DIALOG_DEFS = [
   { group: 'confirmDlgs', key: 'confirmSaveConfig', label: 'Confirm saving modified configuration' },
   { group: 'confirmDlgs', key: 'confirmSyncStart', label: 'Confirm before start of synchronization' },
-  { group: 'confirmDlgs', key: 'confirmCommandMassInvoke', label: 'Confirm mass invocation of external commands' },
+  { group: 'confirmDlgs', key: 'confirmCommandMassInvoke', label: 'Confirm mass invocation of external commands (not yet active)' },
   { group: 'confirmDlgs', key: 'confirmSwapSides', label: 'Confirm swapping sides' },
   { group: 'warnDlgs', key: 'warnFolderNotExisting', label: 'Warn if folder does not exist' },
-  { group: 'warnDlgs', key: 'warnFoldersDifferInCase', label: 'Warn if folders differ only in case' },
-  { group: 'warnDlgs', key: 'warnDependentFolderPair', label: 'Warn about dependent folder pairs' },
+  { group: 'warnDlgs', key: 'warnFoldersDifferInCase', label: 'Warn if folders differ only in case (not yet active)' },
+  { group: 'warnDlgs', key: 'warnDependentFolderPair', label: 'Warn about dependent folder pairs (not yet active)' },
   { group: 'warnDlgs', key: 'warnDependentBaseFolders', label: 'Warn about dependent base folders' },
-  { group: 'warnDlgs', key: 'warnSignificantDifference', label: 'Warn on significant folder difference' },
-  { group: 'warnDlgs', key: 'warnNotEnoughDiskSpace', label: 'Warn if not enough disk space' },
+  { group: 'warnDlgs', key: 'warnSignificantDifference', label: 'Warn on significant folder difference (not yet active)' },
+  { group: 'warnDlgs', key: 'warnNotEnoughDiskSpace', label: 'Warn if not enough disk space (not yet active)' },
   { group: 'warnDlgs', key: 'warnUnresolvedConflicts', label: 'Warn about unresolved conflicts' },
-  { group: 'warnDlgs', key: 'warnRecyclerMissing', label: 'Warn if Recycle Bin is unavailable' },
-  { group: 'warnDlgs', key: 'warnDirectoryLockFailed', label: 'Warn if directory lock fails' },
+  { group: 'warnDlgs', key: 'warnRecyclerMissing', label: 'Warn if Recycle Bin is unavailable (not yet active)' },
+  { group: 'warnDlgs', key: 'warnDirectoryLockFailed', label: 'Warn if directory lock fails (not yet active)' },
   { group: 'warnDlgs', key: 'warnVersioningFolderPartOfSync', label: 'Warn if versioning folder is inside sync pair' },
 ];
 
@@ -114,10 +114,10 @@ export async function openOptionsDialog({ globalCfg, platform = {}, onApply } = 
               <span>Fail-safe file copy</span>
               <span class="ffs-opt-note">(recommended)</span>
             </label>
-            <label class="ffs-opt-chk-row" title="Transfer file and folder permissions.">
+            <label class="ffs-opt-chk-row" title="Stored in config.json; NTFS ACL / POSIX permission transfer is not yet implemented in the Node backend.">
               <input type="checkbox" id="optCopyPerm" ${draft.copyFilePermissions ? 'checked' : ''}>
               <span>Copy file access permissions</span>
-              <span class="ffs-opt-note">(requires administrator rights)</span>
+              <span class="ffs-opt-note">(not yet enforced in Node backend)</span>
             </label>
           </div>
           <div class="ffs-cs-vline"></div>

@@ -380,11 +380,11 @@
     </div>
   </div>
 
-  <!-- Floating Context Menu -->
-  <div id="contextMenu" class="context-menu" role="menu" hidden></div>
-
   <!-- Modal Root -->
   <div id="modalRoot" class="modal-root" hidden></div>
+
+  <!-- Floating Context Menu (placed AFTER #modalRoot so paint order matches z-index stacking) -->
+  <div id="contextMenu" class="context-menu" role="menu" hidden></div>
 
   <!-- Toast Stack -->
   <div id="toastStack" class="toast-stack" aria-live="polite"></div>

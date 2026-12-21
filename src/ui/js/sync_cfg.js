@@ -442,7 +442,7 @@ export function openSyncConfigDialog({
                     <div class="ffs-cfg-filter-col">
                       <div class="ffs-cfg-row-between">
                         <label class="ffs-cfg-sub-lbl" for="scExclude">Exclude:</label>
-                        <span class="ffs-cfg-helper-link" title="One glob pattern per line (e.g. *.tmp, /build/, */node_modules/*)">Show examples</span>
+                        <button type="button" class="ffs-cfg-helper-btn" id="scFilterExamples">Show examples</button>
                       </div>
                       <textarea class="ffs-cfg-textarea" id="scExclude" spellcheck="false"></textarea>
                     </div>
@@ -628,7 +628,7 @@ export function openSyncConfigDialog({
                       <div class="ffs-cfg-ver-path-col">
                         <div class="ffs-cfg-row-between">
                           <span class="ffs-cfg-desc-text">Move files to a user-defined folder</span>
-                          <span class="ffs-cfg-helper-link" title="Versioning naming examples">Show examples</span>
+                          <button type="button" class="ffs-cfg-helper-btn" id="scVerExamples">Show examples</button>
                         </div>
                         <div class="ffs-cfg-joined-path">
                           <input type="text" class="text-input" id="scVerFolder" placeholder="Local or cloud versioning folder">
@@ -1317,14 +1317,51 @@ export function openSyncConfigDialog({
       addNotesBtn.innerHTML = `<img src="${iconUrl('notes.png')}" alt="" class="inline-ico"><span>Add notes</span>`;
     }
 
-    // Keyboard shortcuts matching ConfigDialog::onLocalKeyEvent
+    // Keyboard shortcuts matching ConfigDialog::onLocalKeyEvent (ignore while nested modal is on top)
     const onKeyDown = (e) => {
+      if (modal.card.hidden) return;
       if (e.key === 'F6') { e.preventDefault(); setActiveTab('cmp'); return; }
       if (e.key === 'F7') { e.preventDefault(); setActiveTab('filter'); return; }
       if (e.key === 'F8') { e.preventDefault(); setActiveTab('sync'); return; }
       if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); submitOk(); }
     };
     window.addEventListener('keydown', onKeyDown);
+
+    // Touch-friendly clickable "Show examples" dialogs (Filter & Versioning)
+    $('#scFilterExamples').addEventListener('click', () => {
+      openModal({
+        title: 'Filter Rules — Examples',
+        icon: 'options_filter.png',
+        size: 'narrow',
+        bodyHtml: `
+          <table class="kv-table">
+            <tr><td><code>*</code></td><td>Match all files and folders</td></tr>
+            <tr><td><code>*.tmp</code></td><td>Match files ending in <code>.tmp</code> anywhere</td></tr>
+            <tr><td><code>*/.Trash-*/</code></td><td>Trash folders at root and any subfolder depth</td></tr>
+            <tr><td><code>*/thumbs.db</code></td><td><code>thumbs.db</code> at root and any subfolder depth</td></tr>
+            <tr><td><code>\\System Volume Information\\</code></td><td>Specific folder anchored at sync root</td></tr>
+            <tr><td><code>/build/</code></td><td><code>build</code> folder at sync root only</td></tr>
+            <tr><td><code>*.ffs_gui</code></td><td>Protect saved FreeFileSync GUI configs</td></tr>
+          </table>
+          <p class="ffs-cfg-desc-text" style="margin:8px 0 0">Note: <code>*.ffs_db</code>, <code>*.ffs_lock</code>, and <code>*.ffs_tmp</code> are always excluded automatically during comparison &amp; sync.</p>`,
+        buttons: [{ label: 'Close', className: 'btn-primary' }],
+      });
+    });
+    $('#scVerExamples').addEventListener('click', () => {
+      const sep = platform?.isWindows ? '\\' : '/';
+      openModal({
+        title: 'Versioning — Naming Examples',
+        icon: 'delete_versioning.png',
+        size: 'narrow',
+        bodyHtml: `
+          <table class="kv-table">
+            <tr><td><strong>Replace</strong></td><td><code>${sep}Folder${sep}File.doc</code><br><span class="ffs-cfg-example">Overwrites the previous archived copy</span></td></tr>
+            <tr><td><strong>Time stamp [Folder]</strong></td><td><code>${sep}2026-12-22 143005${sep}Folder${sep}File.doc</code><br><span class="ffs-cfg-example">Groups all versions from one sync run together</span></td></tr>
+            <tr><td><strong>Time stamp [File]</strong></td><td><code>${sep}Folder${sep}File 2026-12-22 143005.doc</code><br><span class="ffs-cfg-example">Keeps all versions of a file side by side</span></td></tr>
+          </table>`,
+        buttons: [{ label: 'Close', className: 'btn-primary' }],
+      });
+    });
 
     // ----- Event Wiring -----
     $('#scPairsPanel').hidden = !showMultipleCfgs;

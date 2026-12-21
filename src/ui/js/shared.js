@@ -153,20 +153,28 @@ export function toast(message, kind = 'info', durationMs = 3200) {
 let activeCtxClose = null;
 
 function clearSubmenus() {
-  document.querySelectorAll('.context-submenu').forEach((el) => el.remove());
+  const subs = document.querySelectorAll('.context-submenu');
+  const hadSubs = subs.length > 0;
+  subs.forEach((el) => el.remove());
+  return hadSubs;
 }
 
 export function closeContextMenu() {
-  clearSubmenus();
+  const hadSubs = clearSubmenus();
   const menu = document.getElementById('contextMenu');
-  if (menu) {
+  let wasOpen = hadSubs;
+  if (menu && !menu.hidden) {
+    wasOpen = true;
     menu.hidden = true;
+    menu.innerHTML = '';
+  } else if (menu) {
     menu.innerHTML = '';
   }
   if (activeCtxClose) {
     document.removeEventListener('mousedown', activeCtxClose, true);
     activeCtxClose = null;
   }
+  return wasOpen;
 }
 
 function buildContextMenuDom(container, items = [], isSubmenu = false) {
@@ -270,6 +278,10 @@ export function openContextMenu(anchorOrEvent, items = []) {
 // ---------------------------------------------------------------------------
 let modalStack = [];
 
+export function isModalOpen() {
+  return modalStack.length > 0;
+}
+
 export function openModal({
   title,
   icon = '',
@@ -312,12 +324,15 @@ export function openModal({
   const close = () => {
     const idx = modalStack.indexOf(handle);
     if (idx !== -1) modalStack.splice(idx, 1);
+    handle.card.remove();
     if (modalStack.length === 0) {
-      root.innerHTML = '';
       root.hidden = true;
     } else {
-      root.innerHTML = '';
-      root.appendChild(modalStack[modalStack.length - 1].card);
+      const top = modalStack[modalStack.length - 1];
+      top.card.hidden = false;
+      if (typeof top.scrollTop === 'number') {
+        top.body.scrollTop = top.scrollTop;
+      }
     }
     if (typeof onClose === 'function') onClose();
   };
@@ -341,9 +356,13 @@ export function openModal({
   card.appendChild(body);
   if (buttons.length > 0) card.appendChild(footer);
 
-  const handle = { card, body, footer, header, close, dismissable };
+  const handle = { card, body, footer, header, close, dismissable, scrollTop: 0 };
+  if (modalStack.length > 0) {
+    const prev = modalStack[modalStack.length - 1];
+    prev.scrollTop = prev.body.scrollTop;
+    prev.card.hidden = true;
+  }
   modalStack.push(handle);
-  root.innerHTML = '';
   root.appendChild(card);
   root.hidden = false;
   return handle;

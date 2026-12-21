@@ -10,6 +10,7 @@ import {
   formatBytes,
   iconUrl,
   isCloudSpec,
+  isModalOpen,
   openContextMenu,
   openModal,
   playSound,
@@ -94,6 +95,7 @@ class MainDialog {
     this.saveTimer = null;
     this.showConfig = true;
     this.showOverview = true;
+    this.isDirty = false;
     this._loadPanelVisibility();
   }
 
@@ -558,6 +560,7 @@ class MainDialog {
     const key = include ? 'includeFilter' : 'excludeFilter';
     const cur = String(this.mainCfg.globalFilter[key] || '').trim();
     this.mainCfg.globalFilter[key] = cur && cur !== '*' ? `${cur}\n${phrase}` : phrase;
+    this.isDirty = true;
     this.persistActiveConfig();
     toast(`${include ? 'Included' : 'Excluded'}: ${phrase.replace(/\n/g, ', ')}`, 'info');
   }
@@ -585,6 +588,7 @@ class MainDialog {
 
   setCompareVariant(compareVar) {
     this.mainCfg.cmpCfg.compareVar = compareVar;
+    this.isDirty = true;
     this._updateVariantLabels();
     this.persistActiveConfig();
   }
@@ -611,8 +615,142 @@ class MainDialog {
       },
     };
     this.mainCfg.syncCfg.directionCfg = dirSets[variant] || dirSets.twoWay;
+    this.isDirty = true;
     this._updateVariantLabels();
     this.persistActiveConfig();
+  }
+
+  // -------------------------------------------------------------------------
+  // Confirmation / Warning dialog helper honoring Options -> confirmDlgs/warnDlgs
+  // -------------------------------------------------------------------------
+  _confirmWithSuppress(group, key, { title, message, okLabel = 'Continue', cancelLabel = 'Cancel', danger = false }) {
+    if (this.globalCfg?.[group]?.[key] === false) return Promise.resolve(true);
+    return new Promise((resolve) => {
+      let settled = false;
+      const node = document.createElement('div');
+      node.innerHTML = `
+        <p style="margin:0 0 10px;line-height:1.45">${escapeHtml(message)}</p>
+        <label class="ffs-cs-chk"><input type="checkbox" id="cwDontShowAgain"> Don't show this dialog again</label>
+      `;
+      const finish = async (val, h) => {
+        if (settled) return;
+        settled = true;
+        if (val && node.querySelector('#cwDontShowAgain').checked) {
+          this.globalCfg[group] = this.globalCfg[group] || {};
+          this.globalCfg[group][key] = false;
+          await api.put('/api/config', { config: { [group]: { [key]: false } } }).catch(() => {});
+        }
+        h.close();
+        resolve(val);
+      };
+      openModal({
+        title,
+        icon: danger ? 'msg_warning.png' : 'msg_info.png',
+        size: 'narrow',
+        bodyNode: node,
+        buttons: [
+          { label: cancelLabel, onClick: (h) => finish(false, h) },
+          { label: okLabel, className: danger ? 'btn-danger' : 'btn-primary', onClick: (h) => finish(true, h) },
+        ],
+        onClose: () => { if (!settled) { settled = true; resolve(false); } },
+      });
+    });
+  }
+
+  _normLocalPath(p) {
+    let s = String(p || '').trim().replace(/\\/g, '/').replace(/\/+$/, '');
+    if (this.platform?.isWindows) s = s.toLowerCase();
+    return s;
+  }
+
+  _pathsOverlap(a, b) {
+    if (!a || !b || isCloudSpec(a) || isCloudSpec(b)) return false;
+    const na = this._normLocalPath(a);
+    const nb = this._normLocalPath(b);
+    if (!na || !nb) return false;
+    return na === nb || na.startsWith(`${nb}/`) || nb.startsWith(`${na}/`);
+  }
+
+  _isSubPath(child, parent) {
+    if (!child || !parent || isCloudSpec(child) || isCloudSpec(parent)) return false;
+    const nc = this._normLocalPath(child);
+    const np = this._normLocalPath(parent);
+    if (!nc || !np) return false;
+    return nc === np || nc.startsWith(`${np}/`);
+  }
+
+  async _checkPreCompareWarnings() {
+    const pairs = this._getActivePairs().filter((p) => p.folderPathPhraseLeft?.trim() && p.folderPathPhraseRight?.trim());
+    if (this.globalCfg?.warnDlgs?.warnFolderNotExisting !== false) {
+      const missing = [];
+      for (const p of pairs) {
+        for (const side of ['folderPathPhraseLeft', 'folderPathPhraseRight']) {
+          const val = p[side].trim();
+          if (isCloudSpec(val)) continue;
+          const st = await api.get(`/api/fs/stat?path=${encodeURIComponent(val)}`).catch(() => null);
+          if (st && st.stat && !st.stat.exists) missing.push(val);
+        }
+      }
+      if (missing.length) {
+        const ok = await this._confirmWithSuppress('warnDlgs', 'warnFolderNotExisting', {
+          title: 'Warning — Folder Does Not Exist',
+          message: `The following folder(s) do not exist yet:\n${missing.join('\n')}\nContinue anyway?`,
+          okLabel: 'Ignore',
+          danger: true,
+        });
+        if (!ok) return false;
+      }
+    }
+
+    if (this.globalCfg?.warnDlgs?.warnDependentBaseFolders !== false) {
+      for (const p of pairs) {
+        if (this._pathsOverlap(p.folderPathPhraseLeft, p.folderPathPhraseRight)) {
+          const ok = await this._confirmWithSuppress('warnDlgs', 'warnDependentBaseFolders', {
+            title: 'Warning — Overlapping Folders',
+            message: `Left and Right folders overlap:\n${p.folderPathPhraseLeft}\n${p.folderPathPhraseRight}\nThis can cause recursive copying. Continue?`,
+            okLabel: 'Ignore',
+            danger: true,
+          });
+          if (!ok) return false;
+          break;
+        }
+      }
+    }
+    return true;
+  }
+
+  async _checkPreSyncWarnings(targetRows) {
+    const pairs = this._getActivePairs().filter((p) => p.folderPathPhraseLeft?.trim() && p.folderPathPhraseRight?.trim());
+    if (this.globalCfg?.warnDlgs?.warnVersioningFolderPartOfSync !== false) {
+      for (const p of pairs) {
+        const sc = p.localSyncCfg || this.mainCfg.syncCfg || {};
+        if (sc.deletionVariant === 'versioning' && sc.versioningFolderPhrase?.trim()) {
+          const vf = sc.versioningFolderPhrase.trim();
+          if (this._isSubPath(vf, p.folderPathPhraseLeft) || this._isSubPath(vf, p.folderPathPhraseRight)) {
+            const ok = await this._confirmWithSuppress('warnDlgs', 'warnVersioningFolderPartOfSync', {
+              title: 'Warning — Versioning Folder Inside Sync Pair',
+              message: `The versioning folder "${vf}" is located inside a synchronized folder. Continue anyway?`,
+              okLabel: 'Ignore',
+              danger: true,
+            });
+            if (!ok) return false;
+            break;
+          }
+        }
+      }
+    }
+
+    const conflicts = targetRows.filter((r) => r.cmpResult === 'FILE_CONFLICT' || r.action === 'SO_UNRESOLVED_CONFLICT').length;
+    if (conflicts > 0 && this.globalCfg?.warnDlgs?.warnUnresolvedConflicts !== false) {
+      const ok = await this._confirmWithSuppress('warnDlgs', 'warnUnresolvedConflicts', {
+        title: 'Warning — Unresolved Conflicts',
+        message: `${conflicts} unresolved conflict(s) were found and will be skipped during synchronization. Continue?`,
+        okLabel: 'Ignore',
+        danger: true,
+      });
+      if (!ok) return false;
+    }
+    return true;
   }
 
   // -------------------------------------------------------------------------
@@ -623,6 +761,7 @@ class MainDialog {
     if (!target) return;
     if (side === 'left') target.folderPathPhraseLeft = value;
     else target.folderPathPhraseRight = value;
+    this.isDirty = true;
     this._updateSideHeaders();
     this._schedulePersistConfig();
   }
@@ -637,6 +776,7 @@ class MainDialog {
     };
     this.mainCfg.additionalPairs = this.mainCfg.additionalPairs || [];
     this.mainCfg.additionalPairs.splice(afterIdx, 0, empty);
+    this.isDirty = true;
     this.folderSelector.render(this.mainCfg);
     this.persistActiveConfig();
   }
@@ -648,17 +788,27 @@ class MainDialog {
     } else {
       this.mainCfg.additionalPairs.splice(idx - 1, 1);
     }
+    this.isDirty = true;
     this.folderSelector.render(this.mainCfg);
     this._updateSideHeaders();
     this.persistActiveConfig();
   }
 
-  swapFolderPair(idx) {
+  async swapFolderPair(idx) {
     const target = idx === 0 ? this.mainCfg.firstPair : this.mainCfg.additionalPairs[idx - 1];
     if (!target) return;
+    if ((target.folderPathPhraseLeft || target.folderPathPhraseRight) && this.globalCfg?.confirmDlgs?.confirmSwapSides !== false) {
+      const ok = await this._confirmWithSuppress('confirmDlgs', 'confirmSwapSides', {
+        title: 'Swap Sides',
+        message: 'Swap Left and Right folder paths for this pair?',
+        okLabel: 'Swap',
+      });
+      if (!ok) return;
+    }
     const tmp = target.folderPathPhraseLeft;
     target.folderPathPhraseLeft = target.folderPathPhraseRight;
     target.folderPathPhraseRight = tmp;
+    this.isDirty = true;
     this.folderSelector.render(this.mainCfg);
     this._updateSideHeaders();
     this.persistActiveConfig();
@@ -727,14 +877,51 @@ class MainDialog {
   }
 
   async newConfig() {
-    const ok = await confirmDialog({
-      title: 'New Configuration',
-      message: 'Clear current folder pairs and comparison results?',
-      okLabel: 'New',
-    });
-    if (!ok) return;
+    if (this.isDirty && this.globalCfg?.confirmDlgs?.confirmSaveConfig !== false) {
+      const ok = await this._confirmWithSuppress('confirmDlgs', 'confirmSaveConfig', {
+        title: 'New Configuration',
+        message: 'Current configuration has unsaved changes. Discard and start a new configuration?',
+        okLabel: 'Discard & New',
+      });
+      if (!ok) return;
+    } else {
+      const ok = await confirmDialog({
+        title: 'New Configuration',
+        message: 'Clear current configuration and comparison results?',
+        okLabel: 'New',
+      });
+      if (!ok) return;
+    }
+
+    const defaultFilter = JSON.parse(JSON.stringify(this.globalCfg?.defaultFilter || {
+      includeFilter: '*',
+      excludeFilter: '\\System Volume Information\\\n\\$Recycle.Bin\\\n\\RECYCLE?\\\n\\Recovery\\\n*\\thumbs.db\n*/.Trash-*/\n*/.recycle/\n*.ffs_gui\n*.ffs_batch',
+      timeSpan: 0,
+      unitTimeSpan: 'none',
+      sizeMin: 0,
+      unitSizeMin: 'none',
+      sizeMax: 0,
+      unitSizeMax: 'none',
+    }));
+
     this.mainCfg = {
-      ...this.mainCfg,
+      cmpCfg: { compareVar: 'timeSize', handleSymlinks: 'exclude', ignoreTimeShiftMinutes: [] },
+      syncCfg: {
+        directionCfg: {
+          mode: 'change',
+          dirs: {
+            left: { create: 'right', update: 'right', delete_: 'right' },
+            right: { create: 'left', update: 'left', delete_: 'left' },
+          },
+        },
+        deletionVariant: 'recycler',
+        versioningFolderPhrase: '',
+        versioningStyle: 'replace',
+        versionMaxAgeDays: 0,
+        versionCountMin: 0,
+        versionCountMax: 0,
+      },
+      globalFilter: defaultFilter,
       firstPair: {
         folderPathPhraseLeft: '',
         folderPathPhraseRight: '',
@@ -743,18 +930,36 @@ class MainDialog {
         localFilter: { includeFilter: '*', excludeFilter: '', timeSpan: 0, unitTimeSpan: 'none', sizeMin: 0, unitSizeMin: 'none', sizeMax: 0, unitSizeMax: 'none' },
       },
       additionalPairs: [],
+      deviceParallelOps: {},
+      ignoreErrors: false,
+      autoRetryCount: 0,
+      autoRetryDelaySec: 5,
+      postSyncCommand: '',
+      postSyncCondition: 'completion',
+      altLogFolderPathPhrase: '',
+      emailNotifyAddress: '',
+      emailNotifyCondition: 'always',
+      rcloneMaxDelete: 50,
+      rcloneMaxDeleteMode: 'count',
+      rcloneModifyWindowSec: 1,
+      rcloneTransfers: 1,
+      rcloneCheckers: 1,
+      rcloneExtraArgs: '',
     };
+    if (this.globalCfg) this.globalCfg.notes = '';
     this.activeProfileId = '';
     this.activeProfileName = '';
+    this.isDirty = false;
     this.rows = [];
     this.folderSelector.render(this.mainCfg);
     this.fileGrid.setData([], this._getActivePairs());
     this._refreshOverview();
     this.cfgGrid.setProfiles(this.profiles, '');
+    this._updateVariantLabels();
     this._updateSideHeaders();
     this._updateJobBadge();
     this.refreshDerivedStats();
-    this.persistActiveConfig();
+    await api.put('/api/config', { config: { activeConfig: this.mainCfg, notes: '' } }).catch(() => {});
   }
 
   async saveConfig(forceSaveAs = false, isBatch = false) {
@@ -774,6 +979,7 @@ class MainDialog {
       const res = await api.post('/api/profiles', { name, mainCfg: this.mainCfg, isBatch });
       this.activeProfileId = res.profile.id;
       this.activeProfileName = res.profile.name;
+      this.isDirty = false;
       const listRes = await api.get('/api/profiles');
       this.profiles = listRes.profiles || [];
       this.cfgGrid.setProfiles(this.profiles, this.activeProfileId);
@@ -785,16 +991,26 @@ class MainDialog {
   }
 
   async loadProfile(id) {
+    if (this.isDirty && this.globalCfg?.confirmDlgs?.confirmSaveConfig !== false) {
+      const ok = await this._confirmWithSuppress('confirmDlgs', 'confirmSaveConfig', {
+        title: 'Load Configuration',
+        message: 'Current configuration has unsaved changes. Discard and load the selected profile?',
+        okLabel: 'Discard & Load',
+      });
+      if (!ok) return;
+    }
     try {
       const res = await api.get(`/api/profiles/${encodeURIComponent(id)}`);
       const p = res.profile;
       this.mainCfg = p.mainCfg;
       this.activeProfileId = p.id;
       this.activeProfileName = p.name;
+      this.isDirty = false;
       this.rows = [];
       this.folderSelector.render(this.mainCfg);
       this.fileGrid.setData([], this._getActivePairs());
       this._refreshOverview();
+      this._updateVariantLabels();
       this._updateSideHeaders();
       this._updateJobBadge();
       this.refreshDerivedStats();
@@ -848,6 +1064,8 @@ class MainDialog {
       return;
     }
 
+    if (!(await this._checkPreCompareWarnings())) return;
+
     this._setBusy(true);
     this.progress.open('Comparing Folders (F5)');
     try {
@@ -881,6 +1099,8 @@ class MainDialog {
       toast('Nothing to synchronize — folders are already in sync.', 'info');
       return;
     }
+
+    if (!(await this._checkPreSyncWarnings(targetRows))) return;
 
     // SyncConfirmationDlgGenerated popup showing 7-column action counts & "Don't show again"
     if (this.globalCfg?.confirmDlgs?.confirmSyncStart !== false) {
@@ -1222,12 +1442,14 @@ class MainDialog {
   _bindKeyboard() {
     window.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
-        closeContextMenu();
+        if (closeContextMenu()) return;
         if (closeTopModal()) return;
         const bar = document.getElementById('searchBar');
         if (!bar.hidden) this.toggleSearchBar(false);
         return;
       }
+      // Block main-window hotkeys while any modal is open (nested F6/F7/F8 inside sync_cfg.js handle themselves)
+      if (isModalOpen()) return;
       if (e.key === 'F1' && e.shiftKey) { e.preventDefault(); this.openAboutModal(); return; }
       if (e.key === 'F1') { e.preventDefault(); this.openHelpModal(); return; }
       if (e.key === 'F4') { e.preventDefault(); this.openLogs(); return; }
@@ -1367,6 +1589,7 @@ class MainDialog {
     });
     if (!updated) return;
     this.mainCfg = updated;
+    this.isDirty = true;
     this._updateVariantLabels();
     this.folderSelector.render(this.mainCfg);
     this.refreshDerivedStats();
