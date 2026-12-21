@@ -1,6 +1,8 @@
 // MuthuFileSync — Shared Frontend Helpers, API Client (X-MFS-Token), Modals, Context Menus & Toasts
 
-const TOKEN = document.querySelector('meta[name="mfs-token"]')?.getAttribute('content') || '';
+const TOKEN = typeof document !== 'undefined'
+  ? (document.querySelector('meta[name="mfs-token"]')?.getAttribute('content') || '')
+  : '';
 
 export function getSessionToken() {
   return TOKEN;
@@ -32,6 +34,11 @@ export function escapeHtml(str) {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
+}
+
+export function formatNumber(val) {
+  const n = Math.round(Number(val) || 0);
+  return n.toLocaleString('en-US');
 }
 
 export function formatBytes(bytes) {
@@ -145,7 +152,12 @@ export function toast(message, kind = 'info', durationMs = 3200) {
 // ---------------------------------------------------------------------------
 let activeCtxClose = null;
 
+function clearSubmenus() {
+  document.querySelectorAll('.context-submenu').forEach((el) => el.remove());
+}
+
 export function closeContextMenu() {
+  clearSubmenus();
   const menu = document.getElementById('contextMenu');
   if (menu) {
     menu.hidden = true;
@@ -157,35 +169,73 @@ export function closeContextMenu() {
   }
 }
 
+function buildContextMenuDom(container, items = [], isSubmenu = false) {
+  container.innerHTML = '';
+  for (const item of items) {
+    if (item.separator) {
+      const sep = document.createElement('div');
+      sep.className = 'ctx-sep';
+      container.appendChild(sep);
+      continue;
+    }
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `ctx-item${item.active ? ' active' : ''}${item.submenu ? ' has-submenu' : ''}`;
+    btn.disabled = Boolean(item.disabled);
+    const checkHtml = item.checkbox
+      ? `<span class="ctx-chk" aria-hidden="true">${item.checked ? '&#9745;' : '&#9744;'}</span>`
+      : '';
+    const imgHtml = item.icon ? `<img src="${iconUrl(item.icon)}" alt="">` : '';
+    const tagHtml = item.tag ? `<span class="rc-tag">${escapeHtml(item.tag)}</span>` : '';
+    const subArrow = item.submenu ? `<span class="ctx-sub-arrow" aria-hidden="true">&#9656;</span>` : '';
+    btn.innerHTML = `${checkHtml}${imgHtml}<span class="ctx-label">${escapeHtml(item.label)}</span>${tagHtml}${subArrow}`;
+
+    if (Array.isArray(item.submenu) && item.submenu.length > 0 && !item.disabled) {
+      const openSub = () => {
+        clearSubmenus();
+        const sub = document.createElement('div');
+        sub.className = 'context-menu context-submenu';
+        sub.setAttribute('role', 'menu');
+        buildContextMenuDom(sub, item.submenu, true);
+        document.body.appendChild(sub);
+
+        const br = btn.getBoundingClientRect();
+        const sw = sub.offsetWidth || 210;
+        const sh = sub.offsetHeight || 120;
+        const vw = window.innerWidth;
+        const vh = window.innerHeight;
+        let sx = br.right - 2;
+        if (sx + sw > vw - 6) sx = Math.max(6, br.left - sw + 2);
+        let sy = br.top - 4;
+        if (sy + sh > vh - 6) sy = Math.max(6, vh - sh - 6);
+        sub.style.left = `${sx}px`;
+        sub.style.top = `${sy}px`;
+      };
+      btn.addEventListener('mouseenter', openSub);
+      btn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        openSub();
+      });
+    } else {
+      if (!isSubmenu) btn.addEventListener('mouseenter', clearSubmenus);
+      btn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        closeContextMenu();
+        if (typeof item.onClick === 'function') item.onClick();
+      });
+    }
+    container.appendChild(btn);
+  }
+}
+
 export function openContextMenu(anchorOrEvent, items = []) {
   closeContextMenu();
   const menu = document.getElementById('contextMenu');
   if (!menu) return;
 
-  menu.innerHTML = '';
-  for (const item of items) {
-    if (item.separator) {
-      const sep = document.createElement('div');
-      sep.className = 'ctx-sep';
-      menu.appendChild(sep);
-      continue;
-    }
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = `ctx-item${item.active ? ' active' : ''}`;
-    btn.disabled = Boolean(item.disabled);
-    const imgHtml = item.icon ? `<img src="${iconUrl(item.icon)}" alt="">` : '';
-    const tagHtml = item.tag ? `<span class="rc-tag">${escapeHtml(item.tag)}</span>` : '';
-    btn.innerHTML = `${imgHtml}<span>${escapeHtml(item.label)}</span>${tagHtml}`;
-    btn.addEventListener('click', (ev) => {
-      ev.stopPropagation();
-      closeContextMenu();
-      if (typeof item.onClick === 'function') item.onClick();
-    });
-    menu.appendChild(btn);
-  }
-
+  buildContextMenuDom(menu, items, false);
   menu.hidden = false;
+
   let x = 20;
   let y = 20;
   if (anchorOrEvent && typeof anchorOrEvent.getBoundingClientRect === 'function') {
@@ -199,13 +249,18 @@ export function openContextMenu(anchorOrEvent, items = []) {
 
   const mw = menu.offsetWidth || 220;
   const mh = menu.offsetHeight || 160;
+  const maxH = Math.max(120, window.innerHeight - 12);
+  menu.style.maxHeight = `${maxH}px`;
+  menu.style.overflowY = 'auto';
   if (x + mw > window.innerWidth - 6) x = Math.max(6, window.innerWidth - mw - 6);
   if (y + mh > window.innerHeight - 6) y = Math.max(6, window.innerHeight - mh - 6);
   menu.style.left = `${x}px`;
   menu.style.top = `${y}px`;
 
   activeCtxClose = (ev) => {
-    if (!menu.contains(ev.target)) closeContextMenu();
+    if (menu.contains(ev.target)) return;
+    const inSub = Array.from(document.querySelectorAll('.context-submenu')).some((el) => el.contains(ev.target));
+    if (!inSub) closeContextMenu();
   };
   setTimeout(() => document.addEventListener('mousedown', activeCtxClose, true), 0);
 }

@@ -382,6 +382,7 @@ export async function syncFromComparisonRows({
       const side = row.action === SyncOperation.DELETE_LEFT ? 'left' : 'right';
       if (hasDeletedAncestor(deletedDirs, row.pairIndex, side, row.relPath)) {
         log('info', `Skipped child delete (parent already removed): ${row.relPath}`);
+        succeededRows.add(row);
         recordProgress(row);
         return;
       }

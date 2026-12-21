@@ -433,6 +433,7 @@ export async function compareAllPairs(mainCfg, globalCfg = {}) {
           relPath,
           name: itemRef.name,
           isDir: Boolean(itemRef.isDir),
+          isSymlink: Boolean(itemRef.isSymlink),
           left: leftItem ? { size: leftItem.size, mtimeMs: leftItem.mtimeMs, hash: leftItem.hash } : null,
           right: rightItem ? { size: rightItem.size, mtimeMs: rightItem.mtimeMs, hash: rightItem.hash } : null,
           cmpResult,

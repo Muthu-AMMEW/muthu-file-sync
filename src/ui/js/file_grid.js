@@ -1,10 +1,16 @@
 // MuthuFileSync — Center TripleSplitter File Comparison Grid
 // Exact 1:1 port of FreeFileSync/Source/ui/file_grid.cpp + triple_splitter.cpp:
-//   Left Rim (Relative path | [Date] | Size) | 10px Sash |
-//   Center (Checkbox | Difference | Action)  | 10px Sash |
+//   Row Number Gutter | Left Rim (Relative path | [Date] | Size) | 10px Sash |
+//   Center (Checkbox | Difference | Action) | 10px Sash |
 //   Right Rim (Relative path | [Date] | Size)
+// Features:
+//   - Hierarchical folder group headers + short child names (ItemPathFormat: relative/name/full)
+//   - Dynamic row heights with full multi-line path wrapping ("Wrap long names" ON by default)
+//   - Exact thousands-separated byte counts with human-readable tooltips
+//   - Progressive chunk rendering (NO silent 1,500-row cutoff!)
+//   - Overview NavigationMarker (.nav-marked) + scroll-to-node
 
-import { escapeHtml, formatBytes, formatDate, iconUrl, openContextMenu } from './shared.js';
+import { escapeHtml, formatBytes, formatDate, formatNumber, iconUrl, openContextMenu } from './shared.js';
 
 export const ACTION_META = {
   SO_CREATE_RIGHT:        { icon: 'so_create_right_sicon.png', label: 'Create right',        rowClass: 'row-create' },
@@ -28,7 +34,136 @@ export const CMP_META = {
   FILE_CONFLICT:          { icon: 'cat_conflict_small.png',    label: 'Conflict' },
 };
 
-const MAX_RENDER_ROWS = 1500;
+// Crisp inline SVGs (Icons.zip has no generic plain file.png or folder.png)
+const SVG_FOLDER = `<svg class="g-svg-ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 3.5h4.2l1.4 1.6h7.4v7.9h-13z" fill="#f5c542" stroke="#b38600" stroke-width="1"/></svg>`;
+const SVG_FILE = `<svg class="g-svg-ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 1.5h6.5L13 5v9.5H3z" fill="#f8fafc" stroke="#64748b" stroke-width="1"/><path d="M9.5 1.5V5H13" fill="none" stroke="#64748b" stroke-width="1"/></svg>`;
+const SVG_LINK = `<svg class="g-svg-ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 1.5h6.5L13 5v9.5H3z" fill="#fef3c7" stroke="#b45309" stroke-width="1"/><path d="M5.5 10.5l5-5m0 0H7.5m3 0v3" fill="none" stroke="#0284c7" stroke-width="1.3"/></svg>`;
+
+const CHUNK_SIZE = 400;
+
+function normRel(p) {
+  return String(p || '').replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+}
+
+function splitParentAndName(relPath) {
+  const norm = normRel(relPath);
+  const idx = norm.lastIndexOf('/');
+  if (idx === -1) return { parent: '', name: norm };
+  return { parent: norm.slice(0, idx), name: norm.slice(idx + 1) };
+}
+
+function joinDisplayRoot(root, relPart) {
+  const r = String(root || '').trim();
+  const rel = normRel(relPart);
+  if (!r) return rel;
+  if (!rel) return r;
+  const isWin = /^[a-zA-Z]:/.test(r) || r.includes('\\');
+  const sep = isWin ? '\\' : '/';
+  const cleanedRoot = r.replace(/[\\/]+$/, '');
+  const formattedRel = isWin ? rel.replace(/\//g, '\\') : rel;
+  if (cleanedRoot.endsWith(':')) return `${cleanedRoot}${formattedRel}`;
+  return `${cleanedRoot}${sep}${formattedRel}`;
+}
+
+function formatGroupParentPrefix(parentDir, baseRoot, useFullPath) {
+  const { parent } = splitParentAndName(parentDir);
+  if (useFullPath) {
+    const full = joinDisplayRoot(baseRoot, parent);
+    if (!full) return '';
+    const sep = (full.includes('\\') && !full.includes('/')) ? '\\' : '/';
+    return full.endsWith(sep) || full.endsWith(':') ? full : `${full}${sep}`;
+  }
+  if (!parent) return '';
+  return `${parent}/`;
+}
+
+/**
+ * Pure helper: transform filtered & sorted rows into display items
+ * (group headers + numbered item rows) matching FreeFileSync ItemPathFormat.
+ */
+export function buildGroupedDisplayList(sortedRows = [], {
+  sortCol = 'name',
+  itemPathFormat = 'relative', // 'relative' | 'name' | 'full'
+  pairs = [],
+} = {}) {
+  const useGrouping = sortCol === 'name' && itemPathFormat !== 'name';
+  const multiPair = Array.isArray(pairs) && pairs.filter((p) => p && (p.folderPathPhraseLeft || p.folderPathPhraseRight)).length > 1;
+  const items = [];
+
+  if (!useGrouping) {
+    for (let i = 0; i < sortedRows.length; i++) {
+      const row = sortedRows[i];
+      const pair = pairs[row.pairIndex] || {};
+      const { name } = splitParentAndName(row.relPath);
+      const dispL = itemPathFormat === 'name'
+        ? name
+        : itemPathFormat === 'full'
+          ? joinDisplayRoot(pair.folderPathPhraseLeft, row.relPath)
+          : normRel(row.relPath);
+      const dispR = itemPathFormat === 'name'
+        ? name
+        : itemPathFormat === 'full'
+          ? joinDisplayRoot(pair.folderPathPhraseRight, row.relPath)
+          : normRel(row.relPath);
+      items.push({
+        kind: 'row',
+        rowIndex: i + 1,
+        row,
+        labelLeft: dispL,
+        labelRight: dispR,
+        grouped: false,
+      });
+    }
+    return items;
+  }
+
+  let prevKey = null;
+  let groupIdx = -1;
+
+  for (let i = 0; i < sortedRows.length; i++) {
+    const row = sortedRows[i];
+    const { parent, name } = splitParentAndName(row.relPath);
+    const pairIdx = Number(row.pairIndex) || 0;
+    const groupKey = `${pairIdx}:${parent}`;
+    const pair = pairs[pairIdx] || {};
+
+    if (groupKey !== prevKey) {
+      prevKey = groupKey;
+      groupIdx++;
+      const showGroupHeader = Boolean(parent) || multiPair || itemPathFormat === 'full';
+      if (showGroupHeader) {
+        const { name: groupLeaf } = parent ? splitParentAndName(parent) : { name: '' };
+        const useFull = itemPathFormat === 'full';
+        const leftPrefix = formatGroupParentPrefix(parent, pair.folderPathPhraseLeft, useFull);
+        const rightPrefix = formatGroupParentPrefix(parent, pair.folderPathPhraseRight, useFull);
+        items.push({
+          kind: 'group',
+          groupKey,
+          groupIdx,
+          pairIndex: pairIdx,
+          parentDir: parent,
+          groupName: groupLeaf,
+          leftPrefix,
+          rightPrefix,
+          hasLeft: Boolean(row.left) || !parent,
+          hasRight: Boolean(row.right) || !parent,
+        });
+      }
+    }
+
+    items.push({
+      kind: 'row',
+      rowIndex: i + 1,
+      row,
+      groupIdx,
+      labelLeft: name,
+      labelRight: name,
+      grouped: Boolean(parent) || multiPair || itemPathFormat === 'full',
+    });
+  }
+
+  return items;
+}
 
 export class FileGrid {
   constructor(elements, callbacks = {}) {
@@ -36,7 +171,14 @@ export class FileGrid {
     this.cb = callbacks;
     this.allRows = [];
     this.filteredRows = [];
+    this.displayItems = [];
+    this.renderedRowCount = 0;
+    this.renderedDisplayIdx = 0;
+    this.pairs = [];
+
     this.viewMode = 'action'; // 'action' | 'diff'
+    this.itemPathFormat = 'relative'; // 'relative' | 'name' | 'full'
+    this.wrapLongNames = true;
     this.sortCol = 'name';
     this.sortAsc = true;
     this.folderFilter = null;
@@ -44,10 +186,14 @@ export class FileGrid {
     this.searchMatchCase = false;
     this.viewFilter = null;
     this.showDateCol = false;
+    this.navMarkedIds = new Set();
 
     this._bindHeaders();
+    this._bindScrollProgressive();
     this._applyDateColVisibility();
+    this._applyWrapClass();
     this._updateCenterHeaderIcons();
+    this._updateSortIndicators();
   }
 
   _bindHeaders() {
@@ -76,7 +222,28 @@ export class FileGrid {
       e.preventDefault();
       openContextMenu(e, [
         {
-          label: this.showDateCol ? 'Hide Date column' : 'Show Date column',
+          label: 'Relative path',
+          checkbox: true,
+          checked: this.itemPathFormat === 'relative',
+          onClick: () => { this.itemPathFormat = 'relative'; this.render(); },
+        },
+        {
+          label: 'Item name',
+          checkbox: true,
+          checked: this.itemPathFormat === 'name',
+          onClick: () => { this.itemPathFormat = 'name'; this.render(); },
+        },
+        {
+          label: 'Full path',
+          checkbox: true,
+          checked: this.itemPathFormat === 'full',
+          onClick: () => { this.itemPathFormat = 'full'; this.render(); },
+        },
+        { separator: true },
+        {
+          label: 'Date',
+          checkbox: true,
+          checked: this.showDateCol,
           icon: 'time.png',
           onClick: () => {
             this.showDateCol = !this.showDateCol;
@@ -84,7 +251,27 @@ export class FileGrid {
             this.render();
           },
         },
+        {
+          label: 'Wrap long names',
+          checkbox: true,
+          checked: this.wrapLongNames,
+          onClick: () => {
+            this.wrapLongNames = !this.wrapLongNames;
+            this._applyWrapClass();
+          },
+        },
       ]);
+    });
+  }
+
+  _bindScrollProgressive() {
+    const sc = this.el.scroll;
+    if (!sc) return;
+    sc.addEventListener('scroll', () => {
+      if (this.renderedDisplayIdx >= this.displayItems.length) return;
+      if (sc.scrollTop + sc.clientHeight >= sc.scrollHeight - 320) {
+        this._appendChunk(CHUNK_SIZE);
+      }
     });
   }
 
@@ -93,6 +280,11 @@ export class FileGrid {
     this.el.header.querySelectorAll('.col-opt-date').forEach((el) => {
       el.hidden = !this.showDateCol;
     });
+  }
+
+  _applyWrapClass() {
+    if (!this.el.tbody) return;
+    this.el.tbody.classList.toggle('no-wrap', !this.wrapLongNames);
   }
 
   _updateCenterHeaderIcons() {
@@ -105,14 +297,19 @@ export class FileGrid {
 
   _updateSortIndicators() {
     if (!this.el.header) return;
-    this.el.header.querySelectorAll('.sortable .sort-ind').forEach((sp) => (sp.textContent = ''));
+    this.el.header.querySelectorAll('.sortable .sort-ind').forEach((sp) => {
+      sp.innerHTML = '';
+    });
+    const iconName = this.sortAsc ? 'sort_ascending.png' : 'sort_descending.png';
     this.el.header.querySelectorAll(`.sortable[data-sort="${this.sortCol}"] .sort-ind`).forEach((sp) => {
-      sp.textContent = this.sortAsc ? '▲' : '▼';
+      sp.innerHTML = `<img src="${iconUrl(iconName)}" alt="${this.sortAsc ? '▲' : '▼'}" class="hdr-sort-ico">`;
     });
   }
 
-  setData(rows = []) {
+  setData(rows = [], pairs = []) {
     this.allRows = Array.isArray(rows) ? rows : [];
+    this.pairs = Array.isArray(pairs) ? pairs : [];
+    this.navMarkedIds.clear();
     this.render();
   }
 
@@ -136,6 +333,47 @@ export class FileGrid {
     this.searchText = String(text || '');
     this.searchMatchCase = Boolean(matchCase);
     this.render();
+  }
+
+  clearNavMarker() {
+    this.navMarkedIds.clear();
+    if (this.el.tbody) {
+      this.el.tbody.querySelectorAll('.nav-marked').forEach((el) => el.classList.remove('nav-marked'));
+    }
+  }
+
+  /**
+   * Exact MainDialog::onTreeGridSelection behavior:
+   * highlight matching rows with .nav-marked and scroll smoothly (1-row top margin)
+   * WITHOUT hiding any other rows.
+   */
+  navigateToRows(matchingIds = new Set(), leadRowId = null) {
+    this.navMarkedIds = matchingIds instanceof Set ? matchingIds : new Set(matchingIds);
+    if (!this.el.tbody) return;
+
+    // Locate target display index so progressive rendering loads up to it first
+    const targetId = leadRowId || (this.filteredRows.find((r) => this.navMarkedIds.has(r.id))?.id ?? null);
+    if (targetId !== null) {
+      const targetIdx = this.displayItems.findIndex((it) => it.kind === 'row' && it.row.id === targetId);
+      if (targetIdx >= 0 && targetIdx >= this.renderedDisplayIdx) {
+        this._appendChunk(targetIdx - this.renderedDisplayIdx + Math.ceil(CHUNK_SIZE / 2));
+      }
+    }
+
+    // Apply .nav-marked classes on currently rendered rows
+    this.el.tbody.querySelectorAll('.grid-row[data-rowid]').forEach((el) => {
+      el.classList.toggle('nav-marked', this.navMarkedIds.has(el.dataset.rowid));
+    });
+
+    if (targetId !== null && this.el.scroll) {
+      const rowEl = this.el.tbody.querySelector(`.grid-row[data-rowid="${CSS.escape(targetId)}"]`);
+      if (rowEl) {
+        const prev = rowEl.previousElementSibling;
+        const marginPx = prev ? Math.min(prev.offsetHeight || 24, 34) : 0;
+        const top = Math.max(0, rowEl.offsetTop - marginPx);
+        this.el.scroll.scrollTop = top;
+      }
+    }
   }
 
   matchesViewFilter(row) {
@@ -168,12 +406,158 @@ export class FileGrid {
     }
   }
 
+  _updateSummaryBar(visible, q) {
+    const sumL = this.el.summaryLeft;
+    const sumR = this.el.summaryRight;
+    let dirs = 0;
+    let files = 0;
+    for (const r of visible) {
+      if (r.isDir) dirs++;
+      else files++;
+    }
+    if (sumL) {
+      sumL.textContent = `${formatNumber(dirs)} ${dirs === 1 ? 'directory' : 'directories'} | ${formatNumber(files)} ${files === 1 ? 'file' : 'files'} (${formatNumber(visible.length)} total)`;
+    }
+    if (sumR) {
+      const base = `Showing ${formatNumber(visible.length)} of ${formatNumber(this.allRows.length)} items`;
+      sumR.textContent = q ? `${base} (${formatNumber(visible.length)} match${visible.length === 1 ? '' : 'es'})` : base;
+    }
+    if (this.el.searchCount) {
+      this.el.searchCount.textContent = q ? `${formatNumber(visible.length)} match(es)` : '';
+    }
+  }
+
+  _createGroupElement(item) {
+    const div = document.createElement('div');
+    div.className = `grid-group-row${item.groupIdx % 2 === 1 ? ' grp-alt' : ''}`;
+    div.dataset.groupKey = item.groupKey;
+
+    const buildGroupPane = (prefix, side) => {
+      const title = `${prefix}${item.groupName}`;
+      return `
+        <div class="g-group-pane g-group-${side}" title="${escapeHtml(title)}">
+          ${prefix ? `<span class="g-group-parent">${escapeHtml(prefix)}</span>` : ''}
+          ${item.groupName ? `${SVG_FOLDER}<span class="g-group-name">${escapeHtml(item.groupName)}</span>` : ''}
+        </div>
+      `;
+    };
+
+    div.innerHTML = `
+      <div class="g-rownum g-rownum-grp" aria-hidden="true"></div>
+      ${buildGroupPane(item.leftPrefix, 'left')}
+      <div class="g-sash-gap"></div>
+      <div class="g-group-center"></div>
+      <div class="g-sash-gap"></div>
+      ${buildGroupPane(item.rightPrefix, 'right')}
+    `;
+    return div;
+  }
+
+  _createRowElement(item) {
+    const row = item.row;
+    const div = document.createElement('div');
+    div.className = 'grid-row';
+    div.dataset.rowid = row.id;
+
+    const actMeta = ACTION_META[row.action] || ACTION_META.SO_DO_NOTHING;
+    const cmpMeta = CMP_META[row.cmpResult] || CMP_META.FILE_EQUAL;
+
+    if (row.excluded) div.classList.add('row-excluded');
+    else if (actMeta.rowClass) div.classList.add(actMeta.rowClass);
+    if (this.navMarkedIds.has(row.id)) div.classList.add('nav-marked');
+    if (item.grouped) div.classList.add('is-grouped-child');
+    if (item.groupIdx !== undefined && item.groupIdx % 2 === 1) div.classList.add('grp-alt');
+
+    const itemSvg = row.isDir ? SVG_FOLDER : row.isSymlink ? SVG_LINK : SVG_FILE;
+    const canCheck = !row.excluded && row.action !== 'SO_EQUAL';
+    const isDiffView = this.viewMode === 'diff';
+
+    const leftSizeTxt = row.left ? (row.isDir ? '' : row.isSymlink ? '<Symlink>' : formatNumber(row.left.size)) : '';
+    const rightSizeTxt = row.right ? (row.isDir ? '' : row.isSymlink ? '<Symlink>' : formatNumber(row.right.size)) : '';
+    const leftSizeTip = row.left && !row.isDir && !row.isSymlink ? formatBytes(row.left.size) : '';
+    const rightSizeTip = row.right && !row.isDir && !row.isSymlink ? formatBytes(row.right.size) : '';
+
+    div.innerHTML = `
+      <div class="g-rownum">${item.rowIndex}</div>
+      <div class="g-pane g-left${row.left ? '' : ' side-missing'}" title="${escapeHtml(row.relPath)}">
+        <div class="g-path">${row.left ? `${itemSvg}<span>${escapeHtml(item.labelLeft)}</span>` : ''}</div>
+        ${this.showDateCol ? `<div class="g-date">${row.left && !row.isDir ? escapeHtml(formatDate(row.left.mtimeMs)) : ''}</div>` : ''}
+        <div class="g-size" title="${escapeHtml(leftSizeTip)}">${escapeHtml(leftSizeTxt)}</div>
+      </div>
+      <div class="g-sash-gap"></div>
+      <div class="g-center" title="${escapeHtml(isDiffView ? cmpMeta.label : actMeta.label)} — Click/Right-click">
+        <div class="g-c-chk">${canCheck ? `<input type="checkbox" class="action-chk" ${row.selected ? 'checked' : ''} aria-label="Include item">` : ''}</div>
+        <div class="g-c-diff${isDiffView ? '' : ' g-c-dim'}"><img src="${iconUrl(cmpMeta.icon)}" alt="${escapeHtml(cmpMeta.label)}"></div>
+        <div class="g-c-act${isDiffView ? ' g-c-dim' : ''}"><img src="${iconUrl(actMeta.icon)}" alt="${escapeHtml(actMeta.label)}"></div>
+      </div>
+      <div class="g-sash-gap"></div>
+      <div class="g-pane g-right${row.right ? '' : ' side-missing'}" title="${escapeHtml(row.relPath)}">
+        <div class="g-path">${row.right ? `${itemSvg}<span>${escapeHtml(item.labelRight)}</span>` : ''}</div>
+        ${this.showDateCol ? `<div class="g-date">${row.right && !row.isDir ? escapeHtml(formatDate(row.right.mtimeMs)) : ''}</div>` : ''}
+        <div class="g-size" title="${escapeHtml(rightSizeTip)}">${escapeHtml(rightSizeTxt)}</div>
+      </div>
+    `;
+
+    const chk = div.querySelector('.action-chk');
+    if (chk) {
+      chk.addEventListener('click', (e) => {
+        e.stopPropagation();
+        row.selected = chk.checked;
+        this.cb.onRowChanged?.(row);
+      });
+    }
+
+    div.querySelector('.g-center').addEventListener('click', (e) => {
+      if (e.target === chk) return;
+      this._openRowActionMenu(e, row, row.left ? 'left' : 'right');
+    });
+    div.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      const clickedRight = Boolean(e.target.closest('.g-right'));
+      const clickedLeft = Boolean(e.target.closest('.g-left'));
+      const side = clickedRight ? 'right' : clickedLeft ? 'left' : (row.left ? 'left' : 'right');
+      this._openRowActionMenu(e, row, side);
+    });
+
+    return div;
+  }
+
+  _appendChunk(count = CHUNK_SIZE) {
+    const host = this.el.tbody;
+    if (!host) return;
+    const oldMore = host.querySelector('.grid-load-more');
+    if (oldMore) oldMore.remove();
+
+    const end = Math.min(this.displayItems.length, this.renderedDisplayIdx + count);
+    const frag = document.createDocumentFragment();
+    for (let i = this.renderedDisplayIdx; i < end; i++) {
+      const it = this.displayItems[i];
+      if (it.kind === 'group') {
+        frag.appendChild(this._createGroupElement(it));
+      } else {
+        frag.appendChild(this._createRowElement(it));
+        this.renderedRowCount++;
+      }
+    }
+    this.renderedDisplayIdx = end;
+    host.appendChild(frag);
+
+    if (this.renderedDisplayIdx < this.displayItems.length) {
+      const rem = this.filteredRows.length - this.renderedRowCount;
+      const moreBtn = document.createElement('div');
+      moreBtn.className = 'grid-load-more';
+      moreBtn.innerHTML = `<button type="button" class="btn">Showing ${formatNumber(this.renderedRowCount)} of ${formatNumber(this.filteredRows.length)} items — Show more (${formatNumber(rem)} left)</button>`;
+      moreBtn.querySelector('button').addEventListener('click', () => this._appendChunk(CHUNK_SIZE * 2));
+      host.appendChild(moreBtn);
+    }
+  }
+
   render() {
     const q = this.searchMatchCase ? this.searchText : this.searchText.toLowerCase();
 
     const visible = this.allRows.filter((row) => {
       if (this.folderFilter) {
-        const rel = String(row.relPath || '').replace(/\\/g, '/');
+        const rel = normRel(row.relPath);
         if (this.folderFilter === '.') {
           if (rel.includes('/')) return false;
         } else if (rel !== this.folderFilter && !rel.startsWith(`${this.folderFilter}/`)) {
@@ -191,91 +575,46 @@ export class FileGrid {
     visible.sort((a, b) => {
       let cmp = 0;
       switch (this.sortCol) {
-        case 'leftSize': cmp = (a.left?.size || -1) - (b.left?.size || -1); break;
-        case 'rightSize': cmp = (a.right?.size || -1) - (b.right?.size || -1); break;
+        case 'leftSize': cmp = (a.left?.size ?? -1) - (b.left?.size ?? -1); break;
+        case 'rightSize': cmp = (a.right?.size ?? -1) - (b.right?.size ?? -1); break;
         case 'leftDate': cmp = (a.left?.mtimeMs || 0) - (b.left?.mtimeMs || 0); break;
         case 'rightDate': cmp = (a.right?.mtimeMs || 0) - (b.right?.mtimeMs || 0); break;
         case 'name':
-        default:
-          cmp = String(a.relPath).localeCompare(String(b.relPath), undefined, { sensitivity: 'base' });
+        default: {
+          const pCmp = (Number(a.pairIndex) || 0) - (Number(b.pairIndex) || 0);
+          if (pCmp !== 0) { cmp = pCmp; break; }
+          const pa = splitParentAndName(a.relPath);
+          const pb = splitParentAndName(b.relPath);
+          const dCmp = pa.parent.localeCompare(pb.parent, undefined, { numeric: true, sensitivity: 'base' });
+          cmp = dCmp !== 0 ? dCmp : pa.name.localeCompare(pb.name, undefined, { numeric: true, sensitivity: 'base' });
+          break;
+        }
       }
       return this.sortAsc ? cmp : -cmp;
     });
 
     this.filteredRows = visible;
-    if (this.el.searchCount) {
-      this.el.searchCount.textContent = q ? `${visible.length} match(es)` : '';
-    }
+    this.displayItems = buildGroupedDisplayList(visible, {
+      sortCol: this.sortCol,
+      itemPathFormat: this.itemPathFormat,
+      pairs: this.pairs,
+    });
+    this.renderedRowCount = 0;
+    this.renderedDisplayIdx = 0;
+
+    this._updateSummaryBar(visible, q);
 
     const host = this.el.tbody;
+    if (!host) return;
     host.innerHTML = '';
+    this._applyWrapClass();
 
-    // Empty grid keeps clean full-height TripleSplitter sash rails visible (matching native FFS)
+    // Empty grid keeps full-height TripleSplitter sash rails visible (matching native FFS)
     if (this.allRows.length === 0 || visible.length === 0) {
       return;
     }
 
-    const slice = visible.slice(0, MAX_RENDER_ROWS);
-    const frag = document.createDocumentFragment();
-
-    for (const row of slice) {
-      const div = document.createElement('div');
-      div.className = 'grid-row';
-      const actMeta = ACTION_META[row.action] || ACTION_META.SO_DO_NOTHING;
-      const cmpMeta = CMP_META[row.cmpResult] || CMP_META.FILE_EQUAL;
-
-      if (row.excluded) div.classList.add('row-excluded');
-      else if (actMeta.rowClass) div.classList.add(actMeta.rowClass);
-
-      const fileIcon = row.isDir ? 'root_folder.png' : 'file_plus_16.png';
-      const canCheck = !row.excluded && row.action !== 'SO_EQUAL';
-      const isDiffView = this.viewMode === 'diff';
-
-      div.innerHTML = `
-        <div class="g-pane g-left${row.left ? '' : ' side-missing'}" title="${escapeHtml(row.relPath)}">
-          <div class="g-path">${row.left ? `<img src="${iconUrl(fileIcon)}" alt=""><span>${escapeHtml(row.relPath)}</span>` : ''}</div>
-          ${this.showDateCol ? `<div class="g-date">${row.left ? formatDate(row.left.mtimeMs) : ''}</div>` : ''}
-          <div class="g-size">${row.left && !row.isDir ? formatBytes(row.left.size) : ''}</div>
-        </div>
-        <div class="g-sash-gap"></div>
-        <div class="g-center" title="${escapeHtml(isDiffView ? cmpMeta.label : actMeta.label)} — Click/Right-click">
-          <div class="g-c-chk">${canCheck ? `<input type="checkbox" class="action-chk" ${row.selected ? 'checked' : ''} aria-label="Include item">` : ''}</div>
-          <div class="g-c-diff${isDiffView ? '' : ' g-c-dim'}"><img src="${iconUrl(cmpMeta.icon)}" alt="${escapeHtml(cmpMeta.label)}"></div>
-          <div class="g-c-act${isDiffView ? ' g-c-dim' : ''}"><img src="${iconUrl(actMeta.icon)}" alt="${escapeHtml(actMeta.label)}"></div>
-        </div>
-        <div class="g-sash-gap"></div>
-        <div class="g-pane g-right${row.right ? '' : ' side-missing'}" title="${escapeHtml(row.relPath)}">
-          <div class="g-path">${row.right ? `<img src="${iconUrl(fileIcon)}" alt=""><span>${escapeHtml(row.relPath)}</span>` : ''}</div>
-          ${this.showDateCol ? `<div class="g-date">${row.right ? formatDate(row.right.mtimeMs) : ''}</div>` : ''}
-          <div class="g-size">${row.right && !row.isDir ? formatBytes(row.right.size) : ''}</div>
-        </div>
-      `;
-
-      const chk = div.querySelector('.action-chk');
-      if (chk) {
-        chk.addEventListener('click', (e) => {
-          e.stopPropagation();
-          row.selected = chk.checked;
-          this.cb.onRowChanged?.(row);
-        });
-      }
-
-      div.querySelector('.g-center').addEventListener('click', (e) => {
-        if (e.target === chk) return;
-        this._openRowActionMenu(e, row, row.left ? 'left' : 'right');
-      });
-      div.addEventListener('contextmenu', (e) => {
-        e.preventDefault();
-        const clickedRight = Boolean(e.target.closest('.g-right'));
-        const clickedLeft = Boolean(e.target.closest('.g-left'));
-        const side = clickedRight ? 'right' : clickedLeft ? 'left' : (row.left ? 'left' : 'right');
-        this._openRowActionMenu(e, row, side);
-      });
-
-      frag.appendChild(div);
-    }
-
-    host.appendChild(frag);
+    this._appendChunk(CHUNK_SIZE);
   }
 
   // Exact MainDialog::onGridContextRim entries + Customize context menu externalApps

@@ -25,8 +25,12 @@
   text-align: left;
   cursor: pointer;
 }
-.ctx-item:hover {
+.ctx-item:hover:not(:disabled) {
   background: var(--bg-row-hover);
+}
+.ctx-item:disabled {
+  opacity: 0.48;
+  cursor: default;
 }
 .ctx-item.active {
   background: var(--bg-row-selected);
@@ -38,8 +42,27 @@
   object-fit: contain;
   flex-shrink: 0;
 }
-.ctx-item span:first-of-type {
+.ctx-item .ctx-label {
   flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ctx-chk {
+  width: 15px;
+  flex-shrink: 0;
+  text-align: center;
+  font-size: 13px;
+  line-height: 1;
+}
+.ctx-sub-arrow {
+  margin-left: 8px;
+  font-size: 11px;
+  color: var(--fg-muted);
+  flex-shrink: 0;
+}
+.context-submenu {
+  z-index: 920;
 }
 .ctx-sep {
   height: 1px;
@@ -233,7 +256,7 @@
 .browser-list {
   border: 1px solid var(--border);
   border-radius: 3px;
-  height: 280px;
+  height: min(280px, 46vh);
   overflow-y: auto;
   background: var(--bg-input);
 }

@@ -297,6 +297,8 @@ export function createDefaultGlobalConfig() {
       },
       overview: {
         showPercentBar: true,
+        showItemsCol: true,
+        showSizeCol: true,
         lastSortColumn: 'bytes',
         lastSortAscending: false,
       },

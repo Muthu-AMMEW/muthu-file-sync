@@ -179,21 +179,38 @@ class MainDialog {
     });
 
     this.treeGrid = new TreeGrid(
+      document.getElementById('overviewTable'),
       document.getElementById('overviewTableBody'),
       document.getElementById('btnOverviewReset'),
       {
-        onSelectFolder: (folderKey) => this.fileGrid.setFolderFilter(folderKey),
+        onSelectNode: (_node, ids, leadId) => {
+          this.fileGrid.navigateToRows(ids, leadId);
+        },
+        onClearSelection: () => {
+          this.fileGrid.clearNavMarker();
+        },
+        onSetDirection: (targetRows, dir) => this.setDirectionForRows(targetRows, dir),
+        onAddFilterPhrase: (phrase, include) => this.addRawFilterPhrase(phrase, include),
+        onSetTempIncluded: (targetRows, included) => this.setTempIncludedForRows(targetRows, included),
+        onSyncSelection: (subset) => this.runSync(subset),
+        onPrefsChange: (prefs) => this.saveOverviewPrefs(prefs),
       }
     );
 
     this.fileGrid = new FileGrid(
       {
         header: document.getElementById('fileGridHeader'),
+        scroll: document.getElementById('fileGridScroll'),
         tbody: document.getElementById('fileGridBody'),
+        summaryLeft: document.getElementById('gridSummaryLeft'),
+        summaryRight: document.getElementById('gridSummaryRight'),
         searchCount: document.getElementById('searchCount'),
       },
       {
-        onRowChanged: () => this.refreshDerivedStats(),
+        onRowChanged: () => {
+          this.refreshDerivedStats();
+          this._refreshOverview();
+        },
         onFilterPhrase: (relPath, include) => this.addFilterPhrase(relPath, include),
         onSyncSelection: (subset) => this.runSync(subset),
         getExternalApps: () => this.globalCfg?.externalApps || [],
@@ -203,6 +220,7 @@ class MainDialog {
           this.fileGrid.setViewMode(mode);
           this._updateViewModeIcon();
           this.refreshDerivedStats();
+          this._refreshOverview();
         },
       }
     );
@@ -237,6 +255,9 @@ class MainDialog {
         data.config?.mainDlg?.folderHistoryLeft || [],
         data.config?.mainDlg?.folderHistoryRight || []
       );
+      if (data.config?.mainDlg?.overview) {
+        this.treeGrid.applyPrefs(data.config.mainDlg.overview);
+      }
       this.applyTheme(this.globalCfg.appColorTheme || 'System');
       this.folderSelector.render(this.mainCfg);
       this.cfgGrid.setProfiles(this.profiles, this.activeProfileId);
@@ -252,8 +273,8 @@ class MainDialog {
       const last = await api.get('/api/compare/last').catch(() => null);
       if (last?.comparison?.rows?.length) {
         this.rows = last.comparison.rows;
-        this.fileGrid.setData(this.rows);
-        this.treeGrid.updateFromRows(this.rows);
+        this.fileGrid.setData(this.rows, this._getActivePairs());
+        this._refreshOverview();
         this.refreshDerivedStats();
       }
     } catch (err) {
@@ -479,13 +500,70 @@ class MainDialog {
     }
   }
 
-  addFilterPhrase(relPath, include) {
-    const phrase = `/${String(relPath || '').replace(/\\/g, '/')}`;
+  _getActivePairs() {
+    if (!this.mainCfg) return [];
+    return [this.mainCfg.firstPair, ...(this.mainCfg.additionalPairs || [])].filter(Boolean);
+  }
+
+  _refreshOverview() {
+    this.treeGrid.updateFromRows(
+      this.rows,
+      this._getActivePairs(),
+      (row) => this.fileGrid.matchesViewFilter(row)
+    );
+  }
+
+  async saveOverviewPrefs(prefs) {
+    if (!this.globalCfg) return;
+    this.globalCfg.mainDlg = this.globalCfg.mainDlg || {};
+    this.globalCfg.mainDlg.overview = { ...(this.globalCfg.mainDlg.overview || {}), ...prefs };
+    try {
+      await api.put('/api/config', { config: { mainDlg: { overview: this.globalCfg.mainDlg.overview } } });
+    } catch {
+      // non-fatal preference save
+    }
+  }
+
+  setDirectionForRows(targetRows = [], dir = 'none') {
+    for (const row of targetRows) {
+      if (row.action === 'SO_EQUAL') continue;
+      if (dir === 'right') {
+        row.action = row.left ? (row.right ? 'SO_OVERWRITE_RIGHT' : 'SO_CREATE_RIGHT') : 'SO_DELETE_RIGHT';
+      } else if (dir === 'left') {
+        row.action = row.right ? (row.left ? 'SO_OVERWRITE_LEFT' : 'SO_CREATE_LEFT') : 'SO_DELETE_LEFT';
+      } else {
+        row.action = 'SO_DO_NOTHING';
+      }
+      row.excluded = false;
+      row.selected = row.action !== 'SO_DO_NOTHING' && row.action !== 'SO_EQUAL' && row.action !== 'SO_UNRESOLVED_CONFLICT';
+    }
+    this.fileGrid.render();
+    this.refreshDerivedStats();
+    this._refreshOverview();
+  }
+
+  setTempIncludedForRows(targetRows = [], included = true) {
+    for (const row of targetRows) {
+      if (row.action === 'SO_EQUAL' || row.action === 'SO_DO_NOTHING') continue;
+      row.selected = Boolean(included);
+    }
+    this.fileGrid.render();
+    this.refreshDerivedStats();
+    this._refreshOverview();
+  }
+
+  addRawFilterPhrase(rawPhrase, include) {
+    const phrase = String(rawPhrase || '').trim();
+    if (!phrase) return;
     const key = include ? 'includeFilter' : 'excludeFilter';
     const cur = String(this.mainCfg.globalFilter[key] || '').trim();
     this.mainCfg.globalFilter[key] = cur && cur !== '*' ? `${cur}\n${phrase}` : phrase;
     this.persistActiveConfig();
-    toast(`${include ? 'Included' : 'Excluded'}: ${phrase}`, 'info');
+    toast(`${include ? 'Included' : 'Excluded'}: ${phrase.replace(/\n/g, ', ')}`, 'info');
+  }
+
+  addFilterPhrase(relPath, include) {
+    this.addRawFilterPhrase(`/${String(relPath || '').replace(/\\/g, '/')}`, include);
   }
 
   async runExternalApp(appIndex, row, side) {
@@ -670,8 +748,8 @@ class MainDialog {
     this.activeProfileName = '';
     this.rows = [];
     this.folderSelector.render(this.mainCfg);
-    this.fileGrid.setData([]);
-    this.treeGrid.updateFromRows([]);
+    this.fileGrid.setData([], this._getActivePairs());
+    this._refreshOverview();
     this.cfgGrid.setProfiles(this.profiles, '');
     this._updateSideHeaders();
     this._updateJobBadge();
@@ -715,8 +793,8 @@ class MainDialog {
       this.activeProfileName = p.name;
       this.rows = [];
       this.folderSelector.render(this.mainCfg);
-      this.fileGrid.setData([]);
-      this.treeGrid.updateFromRows([]);
+      this.fileGrid.setData([], this._getActivePairs());
+      this._refreshOverview();
       this._updateSideHeaders();
       this._updateJobBadge();
       this.refreshDerivedStats();
@@ -775,8 +853,8 @@ class MainDialog {
     try {
       const res = await api.post('/api/compare', { mainCfg: this.mainCfg, persist: true });
       this.rows = res.comparison?.rows || [];
-      this.fileGrid.setData(this.rows);
-      this.treeGrid.updateFromRows(this.rows);
+      this.fileGrid.setData(this.rows, this._getActivePairs());
+      this._refreshOverview();
       this.refreshDerivedStats();
       if (res.soundHint) playSound(res.soundHint);
       if (res.comparison?.cancelled) toast('Comparison stopped.', 'warn');
@@ -869,6 +947,7 @@ class MainDialog {
       this.fileGrid.setViewMode(this.viewMode);
       this._updateViewModeIcon();
       this.refreshDerivedStats();
+      this._refreshOverview();
     });
 
     // Exact MainDialog::onViewTypeContextMouse on right-click
@@ -880,12 +959,14 @@ class MainDialog {
           this.fileGrid.setViewMode('diff');
           this._updateViewModeIcon();
           this.refreshDerivedStats();
+          this._refreshOverview();
         } },
         { label: 'Action\tF11', icon: 'start_sync.png', active: this.viewMode === 'action', onClick: () => {
           this.viewMode = 'action';
           this.fileGrid.setViewMode('action');
           this._updateViewModeIcon();
           this.refreshDerivedStats();
+          this._refreshOverview();
         } },
       ]);
     });
@@ -895,15 +976,12 @@ class MainDialog {
       openContextMenu(e.currentTarget, [
         { label: 'Save as default', icon: 'cfg_save.png', onClick: async () => {
           try {
-            await api.put('/api/config', {
-              config: {
-                mainDlg: {
-                  ...this.globalCfg.mainDlg,
-                  gridViewType: this.viewMode,
-                  viewFilterDefault: { ...this.viewFilter },
-                },
-              },
-            });
+            const patch = {
+              gridViewType: this.viewMode,
+              viewFilterDefault: { ...this.viewFilter },
+            };
+            await api.put('/api/config', { config: { mainDlg: patch } });
+            if (this.globalCfg?.mainDlg) Object.assign(this.globalCfg.mainDlg, patch);
             toast('View settings saved', 'ok');
           } catch (err) {
             toast(err.message, 'err');
@@ -1001,6 +1079,7 @@ class MainDialog {
         this.viewFilter[def.key] = !this.viewFilter[def.key];
         btn.classList.toggle('active', Boolean(this.viewFilter[def.key]));
         this.fileGrid.setViewFilter(this.viewFilter);
+        this._refreshOverview();
       });
       host.appendChild(btn);
     }
@@ -1163,9 +1242,11 @@ class MainDialog {
         this.fileGrid.setViewMode(this.viewMode);
         this._updateViewModeIcon();
         this.refreshDerivedStats();
+        this._refreshOverview();
         return;
       }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') { e.preventDefault(); this.toggleSearchBar(true); return; }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'o') { e.preventDefault(); this.dispatchAction('cfg-open'); return; }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); this.saveConfig(false); return; }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'n') { e.preventDefault(); this.newConfig(); return; }
       if ((e.ctrlKey || e.metaKey) && e.key === ',') { e.preventDefault(); this.openOptionsPlaceholder(); return; }
@@ -1193,8 +1274,9 @@ class MainDialog {
           <tr><td><code>F5</code></td><td>Compare folders</td></tr>
           <tr><td><code>F6</code> / <code>F7</code> / <code>F8</code></td><td>Comparison / Filter / Synchronization settings</td></tr>
           <tr><td><code>F9</code></td><td>Start synchronization</td></tr>
+          <tr><td><code>F11</code></td><td>Toggle Difference / Action view</td></tr>
           <tr><td><code>Ctrl+F</code></td><td>Find files in comparison grid</td></tr>
-          <tr><td><code>Ctrl+N</code> / <code>Ctrl+S</code></td><td>New / Save configuration profile</td></tr>
+          <tr><td><code>Ctrl+N</code> / <code>Ctrl+O</code> / <code>Ctrl+S</code></td><td>New / Open / Save configuration profile</td></tr>
           <tr><td><code>Shift+F1</code></td><td>About MuthuFileSync</td></tr>
         </table>`,
       buttons: [{ label: 'Close', className: 'btn-primary' }],

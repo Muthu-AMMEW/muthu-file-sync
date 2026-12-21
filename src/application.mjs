@@ -156,10 +156,10 @@ function deepMergeConfig(target, source) {
 function escapeMacroForShell(value, quoteCtx, isWin, envKey, envMap) {
   const raw = String(value ?? '').replace(/[\0\r\n]/g, '');
   if (isWin) {
-    // Windows cmd.exe: pass value via env var so %VAR% / & / | / ; / $ / ` are never re-parsed or expanded
+    // Windows cmd.exe: pass value via env var so %VAR% / & / | / ; / $ / ` are never re-parsed or expanded.
+    // Single quotes are NOT quoting delimiters in cmd.exe, so non-double-quoted values must be double-quoted.
     envMap[envKey] = raw.replace(/"/g, '');
     if (quoteCtx === 'double') return `%${envKey}%`;
-    if (quoteCtx === 'single') return `%${envKey}%`;
     return `"%${envKey}%"`;
   }
   // POSIX sh: escape metacharacters inside double quotes, single-quote escape otherwise
@@ -219,7 +219,7 @@ function expandExternalAppCommand(cmdTemplate, macros, isWin = process.platform 
     if (ch === '"' && top !== 'single') {
       if (top === 'double') stack.pop();
       else stack.push('double');
-    } else if (ch === "'" && top !== 'double') {
+    } else if (!isWin && ch === "'" && top !== 'double') {
       if (top === 'single') stack.pop();
       else stack.push('single');
     }

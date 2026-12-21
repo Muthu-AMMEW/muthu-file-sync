@@ -190,9 +190,9 @@
             <table class="ffs-table overview-table" id="overviewTable">
               <thead>
                 <tr>
-                  <th class="col-folder">Folder</th>
-                  <th class="col-items num">Items</th>
-                  <th class="col-bytes num">Bytes</th>
+                  <th class="col-folder" data-sort="folder">Folder <span class="sort-ind"></span></th>
+                  <th class="col-items num" data-sort="itemCount">Items <span class="sort-ind"></span></th>
+                  <th class="col-bytes num" data-sort="bytes">Size <span class="sort-ind"></span></th>
                 </tr>
               </thead>
               <tbody id="overviewTableBody">
@@ -263,6 +263,7 @@
         <!-- Center TripleSplitter Grid (file_grid.cpp + triple_splitter.cpp) -->
         <section class="grid-panel" id="panelCenter">
           <div class="triple-header" id="fileGridHeader">
+            <div class="hdr-cell hdr-rownum" aria-hidden="true">#</div>
             <div class="hdr-pane hdr-left">
               <div class="hdr-cell hdr-path sortable" data-sort="name">Relative path <span class="sort-ind"></span></div>
               <div class="hdr-cell hdr-date col-opt-date sortable" data-sort="leftDate" hidden>Date <span class="sort-ind"></span></div>
@@ -289,6 +290,7 @@
           <div class="triple-body-wrap" id="fileGridScroll">
             <!-- Persistent full-height vertical sash rails matching TripleSplitter::onPaintEvent -->
             <div class="triple-rails" aria-hidden="true">
+              <div class="rail-rownum"></div>
               <div class="rail-spacer-l"></div>
               <div class="triple-sash-rail"></div>
               <div class="rail-center">
@@ -300,6 +302,12 @@
               <div class="rail-spacer-r"></div>
             </div>
             <div class="grid-rows-layer" id="fileGridBody" role="grid" aria-label="Comparison Results"></div>
+          </div>
+
+          <!-- Grid Summary Bar -->
+          <div class="grid-summary-bar" id="gridSummaryBar">
+            <span class="sum-left" id="gridSummaryLeft">0 directories | 0 files (0 total)</span>
+            <span class="sum-right" id="gridSummaryRight">Showing 0 of 0 items</span>
           </div>
 
           <!-- Ctrl+F Find Bar -->
