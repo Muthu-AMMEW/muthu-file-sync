@@ -23,6 +23,7 @@ import { TreeGrid } from './tree_grid.js';
 import { FileGrid } from './file_grid.js';
 import { ProgressIndicator } from './progress_indicator.js';
 import { openLogViewer } from './log_panel.js';
+import { openCloudSetupDialog } from './cloud_setup.js';
 
 const DEFAULT_VIEW_FILTER = {
   equal: false,
@@ -1316,15 +1317,27 @@ class MainDialog {
     });
   }
 
-  openCloudSetupPlaceholder(pairIdx, side, currentVal) {
-    openModal({
-      title: 'Access Online Storage',
-      icon: 'cloud.png',
-      rclone: true,
-      size: 'narrow',
-      bodyHtml: `<p style="margin:0 0 8px;line-height:1.5">The full <strong>Access Online Storage</strong> dialog (<code>src/ui/js/cloud_setup.js</code>) with Google Drive, SFTP, FTP, and More Clouds (all <code>rclone config providers</code>) mounts here in <strong>Phase 3</strong>.</p><div class="rclone-ext">Target: Pair #${pairIdx + 1} (${escapeHtml(side)})<br>Current: <code>${escapeHtml(currentVal || '(empty)')}</code><br><br>Tip: You can already type any remote path directly (e.g. <code>gdrive:Backup</code>).</div>`,
-      buttons: [{ label: 'OK', className: 'btn-rclone' }],
+  async openCloudSetupPlaceholder(pairIdx, side, currentVal) {
+    const res = await openCloudSetupDialog({
+      initialSpec: currentVal || '',
+      title: `Access Online Storage — Pair #${pairIdx + 1} (${side === 'left' ? 'Left' : 'Right'})`,
+      parallelOps: this.mainCfg?.rcloneTransfers ?? 4,
     });
+    if (!res) return;
+
+    this.onPairPathChange(pairIdx, side, res.spec);
+    if (res.parallelOps && res.parallelOps >= 1 && res.parallelOps <= 32) {
+      this.mainCfg.rcloneTransfers = res.parallelOps;
+      const remoteName = res.spec.includes(':') ? res.spec.slice(0, res.spec.indexOf(':')).toLowerCase() : '';
+      if (remoteName) {
+        this.mainCfg.deviceParallelOps = this.mainCfg.deviceParallelOps || {};
+        if (res.parallelOps > 1) this.mainCfg.deviceParallelOps[`remote:${remoteName}`] = res.parallelOps;
+        else delete this.mainCfg.deviceParallelOps[`remote:${remoteName}`];
+      }
+    }
+    this.folderSelector.render(this.mainCfg);
+    this.persistActiveConfig();
+    toast(`Selected cloud path: ${res.spec}`, 'rc');
   }
 
   openOptionsPlaceholder() {

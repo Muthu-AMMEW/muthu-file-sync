@@ -12,9 +12,6 @@
   padding: 4px 0;
   z-index: 900;
 }
-.context-menu[hidden] {
-  display: none !important;
-}
 .ctx-item {
   width: 100%;
   display: flex;
@@ -57,27 +54,24 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 16px;
+  padding: 12px;
   background: rgba(0, 0, 0, 0.48);
   z-index: 1000;
-}
-.modal-root[hidden] {
-  display: none !important;
 }
 
 .modal-card {
   display: flex;
   flex-direction: column;
   width: min(640px, 96vw);
-  max-height: min(88vh, 88dvh);
+  max-height: calc(var(--app-h, 100dvh) - 24px);
   background: var(--bg-panel);
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: 6px;
   box-shadow: var(--shadow-modal);
   overflow: hidden;
 }
 .modal-card.wide {
-  width: min(920px, 96vw);
+  width: min(740px, 96vw);
 }
 .modal-card.narrow {
   width: min(460px, 94vw);
@@ -91,11 +85,11 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 10px 14px;
+  padding: 8px 12px;
   background: linear-gradient(180deg, var(--caption-bg-top), var(--caption-bg-bot));
   color: var(--caption-fg);
   font-weight: 700;
-  font-size: 13.5px;
+  font-size: 13px;
   flex-shrink: 0;
 }
 .modal-header.rclone-header {
@@ -106,11 +100,11 @@
 .modal-title {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
 }
 .modal-title img {
-  width: 18px;
-  height: 18px;
+  width: 17px;
+  height: 17px;
 }
 .modal-close {
   border: none;
@@ -130,7 +124,11 @@
   flex: 1;
   min-height: 0;
   overflow: auto;
-  padding: 14px;
+  padding: 12px;
+}
+.modal-body.flush {
+  padding: 0;
+  background: var(--bg-window);
 }
 
 .modal-footer {
@@ -138,7 +136,7 @@
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
-  padding: 10px 14px;
+  padding: 8px 12px;
   background: var(--bg-toolbar);
   border-top: 1px solid var(--border);
   flex-shrink: 0;
@@ -149,14 +147,14 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  height: 30px;
+  gap: 5px;
+  height: 28px;
   padding: 0 12px;
   border: 1px solid var(--border);
-  border-radius: 4px;
+  border-radius: 3px;
   background: var(--bg-btn);
   color: var(--fg-text);
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
@@ -194,8 +192,8 @@
 .field-row {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  margin-bottom: 10px;
+  gap: 3px;
+  margin-bottom: 8px;
 }
 .field-row label {
   font-size: 12px;
@@ -203,15 +201,20 @@
   color: var(--fg-muted);
 }
 .text-input, .select-input {
-  height: 30px;
-  padding: 0 8px;
+  height: 28px;
+  padding: 0 7px;
   border: 1px solid var(--border);
-  border-radius: 4px;
+  border-radius: 3px;
   background: var(--bg-input);
   color: var(--fg-text);
+  font-size: 12.5px;
+}
+.text-input:focus, .select-input:focus {
+  outline: none;
+  border-color: var(--border-focus);
 }
 
-/* Local Folder Browser Modal (Android / fallback) */
+/* Local & Cloud Folder Browser Modal */
 .browser-roots {
   display: flex;
   flex-wrap: wrap;
@@ -229,8 +232,8 @@
 }
 .browser-list {
   border: 1px solid var(--border);
-  border-radius: 4px;
-  height: 290px;
+  border-radius: 3px;
+  height: 280px;
   overflow-y: auto;
   background: var(--bg-input);
 }
@@ -238,7 +241,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 7px 10px;
+  padding: 6px 10px;
   border-bottom: 1px solid var(--border-light);
   cursor: pointer;
   user-select: none;
@@ -432,6 +435,437 @@
 .status-warn { background: rgba(245, 158, 11, 0.18); color: var(--warn-fg); }
 .status-err { background: rgba(239, 68, 68, 0.16); color: var(--err-fg); }
 
+/* =========================================================================
+   1:1 FreeFileSync CloudSetupDlgGenerated (gui_generated.cpp:2719-3260)
+   ========================================================================= */
+.ffs-cs-dialog {
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-window);
+  font-size: 12.5px;
+}
+
+/* Top bar: cloud icon + "Connection type:" + toggle buttons */
+.ffs-cs-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  background: var(--bg-window);
+  border-bottom: 1px solid var(--border);
+}
+.ffs-cs-cloud-ico {
+  width: 34px;
+  height: 34px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+.ffs-cs-type-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  flex: 1;
+}
+.ffs-cs-type-label {
+  font-size: 12px;
+  color: var(--fg-text);
+}
+.ffs-cs-tabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.ffs-cs-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 82px;
+  height: 34px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  background: var(--bg-btn);
+  color: var(--fg-text);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.ffs-cs-tab img {
+  width: 20px;
+  height: 20px;
+  object-fit: contain;
+}
+.ffs-cs-tab:not(.active) img {
+  filter: grayscale(1);
+  opacity: 0.72;
+}
+.ffs-cs-tab:hover {
+  background: var(--bg-btn-hover);
+}
+.ffs-cs-tab.active {
+  background: var(--bg-row-selected);
+  border-color: var(--border-focus);
+  color: var(--fg-text);
+}
+.ffs-cs-tab.ffs-cs-tab-more {
+  border-color: var(--rc-bd);
+  background: var(--rc-bg);
+  color: var(--rc-accent);
+  margin-left: auto;
+}
+.ffs-cs-tab.ffs-cs-tab-more.active {
+  background: var(--rc-bg-hover);
+  border-color: var(--rc-accent);
+}
+
+/* Main white content panel (m_panel41) */
+.ffs-cs-panel {
+  background: var(--bg-panel);
+  border-bottom: 1px solid var(--border);
+}
+
+/* Google Drive 2-column layout (bSizerGdrive) */
+.ffs-cs-gdrive {
+  display: grid;
+  grid-template-columns: minmax(220px, 46%) 1px 1fr;
+  border-bottom: 1px solid var(--border);
+  min-height: 170px;
+}
+.ffs-cs-vline {
+  background: var(--border);
+}
+.ffs-cs-col {
+  display: flex;
+  flex-direction: column;
+  padding: 10px 12px;
+  gap: 8px;
+  min-width: 0;
+}
+.ffs-cs-col-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--fg-text);
+}
+.ffs-cs-col-head img {
+  width: 18px;
+  height: 18px;
+  object-fit: contain;
+}
+.ffs-cs-listbox {
+  flex: 1;
+  min-height: 102px;
+  max-height: 160px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  background: var(--bg-input);
+  border-radius: 2px;
+}
+.ffs-cs-list-item {
+  padding: 5px 8px;
+  cursor: pointer;
+  font-size: 12.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ffs-cs-list-item:hover {
+  background: var(--bg-row-hover);
+}
+.ffs-cs-list-item.selected {
+  background: var(--bg-row-selected);
+  font-weight: 600;
+}
+.ffs-cs-list-empty {
+  padding: 10px 8px;
+  font-size: 12px;
+  color: var(--fg-subtle);
+}
+.ffs-cs-btn-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.ffs-cs-btn-pair .btn img {
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
+}
+
+/* Server bar (bSizerServer — SFTP & FTP) */
+.ffs-cs-server-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+  flex-wrap: nowrap;
+}
+.ffs-cs-server-row img {
+  width: 19px;
+  height: 19px;
+  flex-shrink: 0;
+}
+.ffs-cs-server-row label {
+  white-space: nowrap;
+  font-size: 12.5px;
+}
+.ffs-cs-server-input {
+  flex: 1;
+  min-width: 120px;
+}
+.ffs-cs-port-input {
+  width: 66px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Auth / Encryption row (bSizerAuth — SFTP & FTP) */
+.ffs-cs-auth-row {
+  display: grid;
+  grid-template-columns: 148px 1px 1fr;
+  border-bottom: 1px solid var(--border);
+}
+.ffs-cs-radio-col {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 10px 12px;
+}
+.ffs-cs-radio-title {
+  font-size: 12px;
+  color: var(--fg-muted);
+  margin-bottom: 2px;
+}
+.ffs-cs-radio {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.ffs-cs-auth-fields {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 7px 8px;
+  align-items: center;
+  padding: 10px 12px;
+}
+.ffs-cs-auth-fields > label {
+  text-align: right;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+.ffs-cs-inline-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.ffs-cs-inline-group .text-input {
+  flex: 1;
+  min-width: 0;
+}
+.ffs-cs-pw-opts {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  grid-column: 2;
+  font-size: 12px;
+}
+.ffs-cs-chk {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+/* Strictly isolated 4th tab: More Clouds */
+.ffs-cs-more {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ffs-cs-more-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.ffs-cs-more-box {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.ffs-cs-more-form {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid var(--rc-bd);
+  border-radius: 4px;
+  background: var(--rc-bg);
+}
+
+/* Shared Directory on Server + top-right Access timeout box */
+.ffs-cs-dir-section {
+  padding: 0 12px 12px;
+}
+.ffs-cs-dir-top {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+.ffs-cs-dir-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding-top: 8px;
+  font-size: 12.5px;
+}
+.ffs-cs-dir-label img {
+  width: 16px;
+  height: 16px;
+}
+.ffs-cs-timeout-box {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  border-left: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  margin-right: -12px;
+  font-size: 12px;
+}
+.ffs-cs-spin {
+  width: 64px;
+  height: 26px;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  background: var(--bg-input);
+  color: var(--fg-text);
+  font-variant-numeric: tabular-nums;
+}
+.ffs-cs-dir-input-row {
+  display: flex;
+  align-items: stretch;
+  gap: 0;
+}
+.ffs-cs-dir-input-row .text-input {
+  flex: 1;
+  min-width: 0;
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.ffs-cs-dir-input-row .btn {
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+  border-left: none;
+}
+
+/* Performance improvements strip */
+.ffs-cs-perf-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 14px;
+  background: var(--bg-window);
+  border-bottom: 1px solid var(--border);
+  font-size: 12.5px;
+}
+.ffs-cs-perf-head img {
+  width: 18px;
+  height: 18px;
+}
+
+/* Performance panel (m_panel411 — unlocked Donation feature!) */
+.ffs-cs-perf-body {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 10px;
+  align-items: center;
+  padding: 10px 14px;
+  background: var(--bg-panel);
+}
+.ffs-cs-perf-lbl {
+  text-align: right;
+  font-size: 12px;
+  line-height: 1.2;
+}
+.ffs-cs-perf-lbl small {
+  display: block;
+  color: var(--fg-subtle);
+  font-size: 11px;
+}
+.ffs-cs-perf-ctrl {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.ffs-cs-perf-hint {
+  color: var(--fg-subtle);
+  font-size: 11.5px;
+}
+
+/* OAuth Popup Log */
+.cs-oauth-log {
+  margin: 8px 0 0;
+  padding: 6px 8px;
+  max-height: 130px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg-input);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* Cloud Folder Picker breadcrumbs */
+.cf-breadcrumb {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px;
+  margin-bottom: 6px;
+  font-size: 12px;
+}
+.cf-crumb {
+  border: none;
+  background: transparent;
+  color: var(--rc-accent);
+  cursor: pointer;
+  padding: 1px 4px;
+  border-radius: 3px;
+  font-weight: 600;
+}
+.cf-crumb:hover {
+  background: var(--rc-bg);
+}
+.cf-crumb.active {
+  color: var(--fg-text);
+  font-weight: 700;
+}
+.cf-crumb-sep {
+  color: var(--fg-subtle);
+}
+.cf-status {
+  font-size: 11.5px;
+  color: var(--fg-subtle);
+  margin-top: 6px;
+}
+
 /* Toasts */
 .toast-stack {
   position: fixed;
@@ -468,5 +902,46 @@
   }
   .progress-stats-grid {
     grid-template-columns: repeat(2, 1fr);
+  }
+  .ffs-cs-gdrive,
+  .ffs-cs-auth-row,
+  .ffs-cs-more-grid,
+  .ffs-cs-more-form {
+    grid-template-columns: 1fr;
+  }
+  .ffs-cs-vline {
+    height: 1px;
+    width: 100%;
+  }
+  .ffs-cs-server-row {
+    flex-wrap: wrap;
+  }
+  .ffs-cs-auth-fields {
+    grid-template-columns: 1fr;
+  }
+  .ffs-cs-auth-fields > label {
+    text-align: left;
+  }
+  .ffs-cs-pw-opts {
+    grid-column: 1;
+  }
+  .ffs-cs-dir-top {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .ffs-cs-timeout-box {
+    border-left: none;
+    border-bottom: none;
+    padding: 0;
+    margin-right: 0;
+  }
+  .ffs-cs-perf-body {
+    grid-template-columns: 1fr;
+  }
+  .ffs-cs-perf-lbl {
+    text-align: left;
+  }
+  .ffs-cs-tab.ffs-cs-tab-more {
+    margin-left: 0;
   }
 }

@@ -69,6 +69,7 @@ Map upstream C++ files to lowercase `src/` using `.mjs` for Node.js backend and 
   - Light theme: `--rc-accent: #0891b2`, `--rc-bg: rgba(8, 145, 178, 0.08)`, `--rc-bd: rgba(8, 145, 178, 0.45)`
   - Any non-FFS addition inside shared dialogs (rclone Delete Safety Threshold, Modify Window, More Clouds selector, Own SMTP Server settings) MUST be wrapped in `.rclone-ext` with a compact `.rc-tag` badge (`rclone` or `SMTP`).
 - **Cloud Setup (`☁`) Integration:** Clicking ANY `☁` button (Folder Pairs, F8 Versioning, F8 Log Folder, Options Default Log Folder) MUST open the 1:1 `Access Online Storage` dialog showing `Google Drive`, `SFTP`, `FTP`, AND `More Clouds` (all `rclone config providers`) directly inside that same window.
+- **STRICT Native Tab Purity (Zero Clutter Rule):** Inside any native FreeFileSync screen or tab (`Google Drive`, `SFTP`, `FTP`, `F6`, `F7`, `F8`, `Options`), NEVER invent extra management buttons (`Edit`, `Test Connection`, `Check Quota`, `Reconnect`, `Refresh`, etc.) or leave status banners (`Waiting for authorization...`) permanently visible. Native tabs MUST contain ONLY FreeFileSync's native controls (with Donation locks removed). Any multi-cloud / `rclone`-only UI MUST stay strictly isolated inside its own dedicated tab (`More Clouds`) or the top `Rclone` menu and MUST remain completely hidden when native tabs are active.
 
 ## 6. Platform, Security & Mobile Viewport Rules
 - **Security:** Bind strictly to `127.0.0.1` and require per-session `X-MFS-Token` header on all `/api/*` endpoints.

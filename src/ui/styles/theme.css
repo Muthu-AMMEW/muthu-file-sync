@@ -1,5 +1,10 @@
 /* MuthuFileSync — Theme tokens (Exact FreeFileSync Light & Dark + Cyan rclone distinction) */
 
+/* Never allow flex/grid rules to accidentally reveal [hidden] elements */
+[hidden] {
+  display: none !important;
+}
+
 :root {
   --font-ui: "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-mono: ui-monospace, "Cascadia Code", Consolas, "Liberation Mono", monospace;
