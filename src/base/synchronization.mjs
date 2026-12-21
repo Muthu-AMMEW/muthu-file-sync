@@ -4,6 +4,7 @@
 // - Native rclone mode (bisync / sync / copy + First Sync --resync baseline)
 // - Delete safety lock, auto-retry, post-sync command, log saving & SMTP email notification
 
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { exec } from 'node:child_process';
@@ -25,7 +26,7 @@ import { getSyncResultLabel, TaskResult } from '../return_codes.mjs';
 import { statusHandler } from '../status_handler.mjs';
 import { saveLogFile } from '../log_file.mjs';
 import { SyncOperation, getSyncVariant } from './algorithm.mjs';
-import { saveBaseline } from './comparison.mjs';
+import { loadBaseline, saveBaseline } from './comparison.mjs';
 import { buildRcloneFilterArgs, combineFilters } from './path_filter.mjs';
 import { ensureVersioningFolder, moveFileToVersioning, pruneVersioningFolder } from './versioning.mjs';
 import { sendEmail } from './smtp_client.mjs';
@@ -63,20 +64,50 @@ function runPostSyncCommand(cmdLine) {
   });
 }
 
-async function copyFileAny(srcSpec, dstSpec) {
+function buildTargetedRcloneArgs(mainCfg = {}) {
+  const args = splitExtraArgs(mainCfg.rcloneExtraArgs);
+  if (mainCfg.rcloneModifyWindowSec !== undefined && mainCfg.rcloneModifyWindowSec !== null) {
+    const win = Math.max(0, Number(mainCfg.rcloneModifyWindowSec) || 0);
+    args.push('--modify-window', `${win}s`);
+  }
+  return args;
+}
+
+async function copyFileAny(srcSpec, dstSpec, { failSafeFileCopy = true, extraArgs = [] } = {}) {
   const srcCloud = isCloudSpec(srcSpec);
   const dstCloud = isCloudSpec(dstSpec);
 
   if (srcCloud || dstCloud) {
-    await rcloneCopyTo(srcSpec, dstSpec);
+    await rcloneCopyTo(srcSpec, dstSpec, { extraArgs });
     return;
   }
 
   fs.mkdirSync(path.dirname(dstSpec), { recursive: true });
+  const srcStat = fs.statSync(srcSpec);
+
+  if (failSafeFileCopy !== false) {
+    const rand = crypto.randomBytes(4).toString('hex');
+    const tmpPath = `${dstSpec}.${rand}.mfs_tmp`;
+    try {
+      fs.copyFileSync(srcSpec, tmpPath);
+      fs.utimesSync(tmpPath, srcStat.atime, srcStat.mtime);
+      fs.renameSync(tmpPath, dstSpec);
+    } catch (err) {
+      try {
+        if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath);
+      } catch {
+        // ignore cleanup error
+      }
+      throw err;
+    }
+    return;
+  }
+
   fs.copyFileSync(srcSpec, dstSpec);
+  fs.utimesSync(dstSpec, srcStat.atime, srcStat.mtime);
 }
 
-async function deleteItemAny(targetSpec, relPath, isDir, syncCfg, syncTimestamp) {
+async function deleteItemAny(targetSpec, relPath, isDir, syncCfg, syncTimestamp, { extraArgs = [] } = {}) {
   const deletion = syncCfg.deletionVariant || DeletionVariant.recycler;
   const isCloud = isCloudSpec(targetSpec);
 
@@ -88,9 +119,21 @@ async function deleteItemAny(targetSpec, relPath, isDir, syncCfg, syncTimestamp)
         versioningFolderPhrase: syncCfg.versioningFolderPhrase,
         style: syncCfg.versioningStyle || VersioningStyle.replace,
         syncTimestamp,
+        extraArgs,
       });
       return;
     }
+    // Versioning mode: NEVER purge directories — only remove empty directory
+    if (isCloud) {
+      await rcloneRmdir(targetSpec, { purge: false });
+    } else if (fs.existsSync(targetSpec)) {
+      try {
+        fs.rmdirSync(targetSpec);
+      } catch (err) {
+        if (err.code !== 'ENOENT' && err.code !== 'ENOTEMPTY') throw err;
+      }
+    }
+    return;
   }
 
   if (deletion === DeletionVariant.recycler && !isCloud) {
@@ -109,7 +152,7 @@ async function deleteItemAny(targetSpec, relPath, isDir, syncCfg, syncTimestamp)
   }
 }
 
-async function backupBeforeOverwrite(targetSpec, relPath, syncCfg, syncTimestamp) {
+async function backupBeforeOverwrite(targetSpec, relPath, syncCfg, syncTimestamp, { extraArgs = [] } = {}) {
   if (syncCfg.deletionVariant !== DeletionVariant.versioning || !syncCfg.versioningFolderPhrase) return;
   const exists = isCloudSpec(targetSpec) ? true : fs.existsSync(targetSpec);
   if (!exists) return;
@@ -119,6 +162,7 @@ async function backupBeforeOverwrite(targetSpec, relPath, syncCfg, syncTimestamp
     versioningFolderPhrase: syncCfg.versioningFolderPhrase,
     style: syncCfg.versioningStyle || VersioningStyle.replace,
     syncTimestamp,
+    extraArgs,
   }).catch((err) => {
     statusHandler.log('warning', `Versioning backup skipped for "${relPath}": ${err.message}`);
   });
@@ -245,6 +289,9 @@ export async function syncFromComparisonRows({
   let fatalError = null;
   const maxRetries = Math.max(0, Number(mainCfg.autoRetryCount) || 0);
   const retryDelayMs = Math.max(0, Number(mainCfg.autoRetryDelaySec) || 5) * 1000;
+  const failSafeFileCopy = globalCfg.failSafeFileCopy !== false;
+  const targetedRcloneArgs = buildTargetedRcloneArgs(mainCfg);
+  const succeededRows = new Set();
 
   statusHandler.update({
     itemsTotal: selectedRows.length,
@@ -343,7 +390,7 @@ export async function syncFromComparisonRows({
             if (isCloudSpec(rTarget)) await rcloneMkdir(rTarget);
             else fs.mkdirSync(rTarget, { recursive: true });
           } else {
-            await copyFileAny(lTarget, rTarget);
+            await copyFileAny(lTarget, rTarget, { failSafeFileCopy, extraArgs: targetedRcloneArgs });
           }
           log('success', `Created right: ${row.relPath}`);
         } else if (row.action === SyncOperation.CREATE_LEFT) {
@@ -351,31 +398,32 @@ export async function syncFromComparisonRows({
             if (isCloudSpec(lTarget)) await rcloneMkdir(lTarget);
             else fs.mkdirSync(lTarget, { recursive: true });
           } else {
-            await copyFileAny(rTarget, lTarget);
+            await copyFileAny(rTarget, lTarget, { failSafeFileCopy, extraArgs: targetedRcloneArgs });
           }
           log('success', `Created left: ${row.relPath}`);
         } else if (row.action === SyncOperation.OVERWRITE_RIGHT) {
-          await backupBeforeOverwrite(rTarget, row.relPath, syncCfg, syncTimestamp);
-          await copyFileAny(lTarget, rTarget);
+          await backupBeforeOverwrite(rTarget, row.relPath, syncCfg, syncTimestamp, { extraArgs: targetedRcloneArgs });
+          await copyFileAny(lTarget, rTarget, { failSafeFileCopy, extraArgs: targetedRcloneArgs });
           log('success', `Updated right: ${row.relPath}`);
         } else if (row.action === SyncOperation.OVERWRITE_LEFT) {
-          await backupBeforeOverwrite(lTarget, row.relPath, syncCfg, syncTimestamp);
-          await copyFileAny(rTarget, lTarget);
+          await backupBeforeOverwrite(lTarget, row.relPath, syncCfg, syncTimestamp, { extraArgs: targetedRcloneArgs });
+          await copyFileAny(rTarget, lTarget, { failSafeFileCopy, extraArgs: targetedRcloneArgs });
           log('success', `Updated left: ${row.relPath}`);
         } else if (row.action === SyncOperation.DELETE_RIGHT) {
-          await deleteItemAny(rTarget, row.relPath, row.isDir, syncCfg, syncTimestamp);
+          await deleteItemAny(rTarget, row.relPath, row.isDir, syncCfg, syncTimestamp, { extraArgs: targetedRcloneArgs });
           if (deletedDirs && row.isDir) {
             deletedDirs.add(`${row.pairIndex}:right:${normalizeSlashes(row.relPath).replace(/^\/+|\/+$/g, '')}`);
           }
           log('info', `Deleted right: ${row.relPath}`);
         } else if (row.action === SyncOperation.DELETE_LEFT) {
-          await deleteItemAny(lTarget, row.relPath, row.isDir, syncCfg, syncTimestamp);
+          await deleteItemAny(lTarget, row.relPath, row.isDir, syncCfg, syncTimestamp, { extraArgs: targetedRcloneArgs });
           if (deletedDirs && row.isDir) {
             deletedDirs.add(`${row.pairIndex}:left:${normalizeSlashes(row.relPath).replace(/^\/+|\/+$/g, '')}`);
           }
           log('info', `Deleted left: ${row.relPath}`);
         }
         ok = true;
+        succeededRows.add(row);
       } catch (err) {
         attempt++;
         if (attempt <= maxRetries && !statusHandler.isCancelled()) {
@@ -442,28 +490,57 @@ export async function syncFromComparisonRows({
       });
     }
 
-    // Update .lst baseline for Two-way/Update pairs on clean finish
-    if (!statusHandler.isCancelled() && errorCount === 0) {
-      for (let i = 0; i < pairs.length; i++) {
-        const pair = pairs[i];
-        const map = new Map();
-        for (const r of rows) {
-          if (r.pairIndex !== i) continue;
-          if (r.action === SyncOperation.DELETE_LEFT || r.action === SyncOperation.DELETE_RIGHT) continue;
-          const winner =
-            (r.action === SyncOperation.CREATE_RIGHT || r.action === SyncOperation.OVERWRITE_RIGHT) ? r.left :
-            (r.action === SyncOperation.CREATE_LEFT || r.action === SyncOperation.OVERWRITE_LEFT) ? r.right :
-            (r.left || r.right);
-          if (winner) {
+    // Update .lst baseline accurately: preserve prior entries for unselected, excluded, conflicted, or failed rows
+    for (let i = 0; i < pairs.length; i++) {
+      const pair = pairs[i];
+      const leftSpec = pair.folderPathPhraseLeft.trim();
+      const rightSpec = pair.folderPathPhraseRight.trim();
+      const existing = loadBaseline(leftSpec, rightSpec);
+      const map = new Map(Object.entries(existing?.entries || {}));
+      let changed = false;
+
+      for (const r of rows) {
+        if (r.pairIndex !== i) continue;
+
+        if (r.action === SyncOperation.EQUAL && !r.excluded) {
+          const item = r.left || r.right;
+          if (item) {
             map.set(r.relPath, {
               isDir: r.isDir,
-              size: winner.size || 0,
-              mtimeMs: winner.mtimeMs || 0,
-              hash: winner.hash || '',
+              size: item.size || 0,
+              mtimeMs: item.mtimeMs || 0,
+              hash: item.hash || '',
             });
+            changed = true;
           }
+          continue;
         }
-        saveBaseline(pair.folderPathPhraseLeft.trim(), pair.folderPathPhraseRight.trim(), map);
+
+        // Only update/delete baseline for rows that were selected, not excluded, and actually succeeded
+        if (!r.selected || r.excluded || !succeededRows.has(r)) continue;
+
+        if (r.action === SyncOperation.DELETE_LEFT || r.action === SyncOperation.DELETE_RIGHT) {
+          if (map.delete(r.relPath)) changed = true;
+          continue;
+        }
+
+        const winner =
+          (r.action === SyncOperation.CREATE_RIGHT || r.action === SyncOperation.OVERWRITE_RIGHT) ? r.left :
+          (r.action === SyncOperation.CREATE_LEFT || r.action === SyncOperation.OVERWRITE_LEFT) ? r.right :
+          null;
+        if (winner) {
+          map.set(r.relPath, {
+            isDir: r.isDir,
+            size: winner.size || 0,
+            mtimeMs: winner.mtimeMs || 0,
+            hash: winner.hash || '',
+          });
+          changed = true;
+        }
+      }
+
+      if (changed || !existing) {
+        saveBaseline(leftSpec, rightSpec, map);
       }
     }
   } catch (err) {

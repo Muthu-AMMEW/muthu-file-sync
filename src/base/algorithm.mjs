@@ -81,14 +81,27 @@ function directionToAction(cmpResult, dir) {
   return SyncOperation.DO_NOTHING;
 }
 
-function changedSinceBaseline(item, baseEntry) {
+function timesEqualWithTolerance(msA, msB, timeToleranceSec = 2, ignoreTimeShiftMinutes = []) {
+  const diffMs = Math.abs((Number(msA) || 0) - (Number(msB) || 0));
+  const tolMs = Math.max(0, Number(timeToleranceSec) || 0) * 1000;
+  if (diffMs <= tolMs) return true;
+  if (Array.isArray(ignoreTimeShiftMinutes)) {
+    for (const mins of ignoreTimeShiftMinutes) {
+      const shiftMs = Math.abs(Number(mins) || 0) * 60 * 1000;
+      if (shiftMs > 0 && Math.abs(diffMs - shiftMs) <= tolMs) return true;
+    }
+  }
+  return false;
+}
+
+function changedSinceBaseline(item, baseEntry, { timeToleranceSec = 2, ignoreTimeShiftMinutes = [] } = {}) {
   if (!item && !baseEntry) return 'noChange';
   if (item && !baseEntry) return 'create';
   if (!item && baseEntry) return 'delete_';
   if (item.isDir && baseEntry.isDir) return 'noChange';
   if (item.size !== baseEntry.size) return 'update';
   if (item.hash && baseEntry.hash && item.hash !== baseEntry.hash) return 'update';
-  if (Math.abs((item.mtimeMs || 0) - (baseEntry.mtimeMs || 0)) > 2000) return 'update';
+  if (!timesEqualWithTolerance(item.mtimeMs, baseEntry.mtimeMs, timeToleranceSec, ignoreTimeShiftMinutes)) return 'update';
   return 'noChange';
 }
 
@@ -102,6 +115,8 @@ export function determineRowAction({
   baseEntry,
   directionCfg,
   hasBaselineDb = false,
+  timeToleranceSec = 2,
+  ignoreTimeShiftMinutes = [],
 }) {
   if (cmpResult === 'FILE_EQUAL') return SyncOperation.EQUAL;
   if (cmpResult === 'FILE_CONFLICT') return SyncOperation.UNRESOLVED_CONFLICT;
@@ -110,8 +125,9 @@ export function determineRowAction({
 
   // Use DirectionByChange when baseline DB is available
   if (cfg.mode === 'change' && hasBaselineDb) {
-    const cLeft = changedSinceBaseline(leftItem, baseEntry);
-    const cRight = changedSinceBaseline(rightItem, baseEntry);
+    const timeOpts = { timeToleranceSec, ignoreTimeShiftMinutes };
+    const cLeft = changedSinceBaseline(leftItem, baseEntry, timeOpts);
+    const cRight = changedSinceBaseline(rightItem, baseEntry, timeOpts);
 
     if (cLeft === 'noChange' && cRight === 'noChange') {
       // Fallback to diff if both appear unchanged vs DB but actually differ
@@ -173,8 +189,13 @@ function determineByDiff(cmpResult, diffDirs) {
       return directionToAction(cmpResult, diffDirs?.leftNewer || SyncDirection.none);
     case 'FILE_RIGHT_NEWER':
       return directionToAction(cmpResult, diffDirs?.rightNewer || SyncDirection.none);
-    case 'FILE_DIFFERENT_CONTENT':
+    case 'FILE_DIFFERENT_CONTENT': {
+      // Match algorithm.cpp: apply leftNewer whenever leftNewer == rightNewer (e.g. Mirror -> OVERWRITE_RIGHT)
+      const ln = diffDirs?.leftNewer || SyncDirection.none;
+      const rn = diffDirs?.rightNewer || SyncDirection.none;
+      if (ln === rn) return directionToAction(cmpResult, ln);
       return SyncOperation.UNRESOLVED_CONFLICT;
+    }
     default:
       return SyncOperation.DO_NOTHING;
   }

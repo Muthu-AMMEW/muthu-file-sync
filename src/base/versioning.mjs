@@ -51,6 +51,7 @@ export async function moveFileToVersioning({
   versioningFolderPhrase,
   style = VersioningStyle.replace,
   syncTimestamp = new Date(),
+  extraArgs = [],
 }) {
   const targetSpec = buildVersionTargetSpec({
     versioningFolderPhrase,
@@ -64,7 +65,7 @@ export async function moveFileToVersioning({
 
   if (srcCloud || dstCloud) {
     // rclone handles cloud<->cloud, local->cloud, cloud->local seamlessly
-    await rcloneMoveTo(sourceSpec, targetSpec);
+    await rcloneMoveTo(sourceSpec, targetSpec, { extraArgs });
     return { moved: true, targetSpec, mode: 'rclone' };
   }
 

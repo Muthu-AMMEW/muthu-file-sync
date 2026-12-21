@@ -420,6 +420,8 @@ export async function compareAllPairs(mainCfg, globalCfg = {}) {
               baseEntry,
               directionCfg: syncCfg.directionCfg,
               hasBaselineDb: Boolean(baseline),
+              timeToleranceSec,
+              ignoreTimeShiftMinutes: cmpCfg.ignoreTimeShiftMinutes || [],
             });
 
         const row = {
