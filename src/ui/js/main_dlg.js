@@ -97,6 +97,7 @@ class MainDialog {
 
     this.cfgGrid = new CfgGrid(document.getElementById('cfgTableBody'), {
       onLoadProfile: (p) => this.loadProfile(p.id),
+      onShowLogs: () => this.openLogs(),
       onDeleteProfile: (p) => this.deleteProfile(p),
     });
 
@@ -110,21 +111,20 @@ class MainDialog {
 
     this.fileGrid = new FileGrid(
       {
-        table: document.getElementById('fileGrid'),
+        header: document.getElementById('fileGridHeader'),
         tbody: document.getElementById('fileGridBody'),
-        leftSideHeader: document.getElementById('leftSideHeader'),
-        rightSideHeader: document.getElementById('rightSideHeader'),
-        sumLeftDirs: document.getElementById('sumLeftDirs'),
-        sumLeftFiles: document.getElementById('sumLeftFiles'),
-        sumLeftBytes: document.getElementById('sumLeftBytes'),
-        sumRightDirs: document.getElementById('sumRightDirs'),
-        sumRightFiles: document.getElementById('sumRightFiles'),
-        sumRightBytes: document.getElementById('sumRightBytes'),
-        sumCenterText: document.getElementById('sumCenterText'),
         searchCount: document.getElementById('searchCount'),
       },
       {
         onRowChanged: () => this.refreshDerivedStats(),
+        onFilterPhrase: (relPath, include) => this.addFilterPhrase(relPath, include),
+        onSyncSelection: (subset) => this.runSync(subset),
+        onSetViewMode: (mode) => {
+          this.viewMode = mode;
+          this.fileGrid.setViewMode(mode);
+          this._updateViewModeIcon();
+          this.refreshDerivedStats();
+        },
       }
     );
 
@@ -153,6 +153,10 @@ class MainDialog {
       this.viewFilter = { ...DEFAULT_VIEW_FILTER, ...(data.config?.mainDlg?.viewFilterDefault || {}) };
 
       this.folderSelector.setPlatform(this.platform);
+      this.folderSelector.setHistory(
+        data.config?.mainDlg?.folderHistoryLeft || [],
+        data.config?.mainDlg?.folderHistoryRight || []
+      );
       this.applyTheme(this.globalCfg.appColorTheme || 'System');
       this.folderSelector.render(this.mainCfg);
       this.cfgGrid.setProfiles(this.profiles, this.activeProfileId);
@@ -160,6 +164,7 @@ class MainDialog {
       this.fileGrid.setViewFilter(this.viewFilter);
       this._updateSideHeaders();
       this._updateViewModeIcon();
+      this._updateVariantLabels();
       this.refreshDerivedStats();
       this._updateJobBadge();
 
@@ -278,15 +283,12 @@ class MainDialog {
     document.getElementById('btnThemeToggle').addEventListener('click', () => this.toggleTheme());
     document.getElementById('btnCompare').addEventListener('click', () => this.runCompare());
     document.getElementById('btnSync').addEventListener('click', () => this.runSync());
-    document.getElementById('btnTopCancel').addEventListener('click', async () => {
-      await api.post('/api/cancel').catch(() => {});
-      toast('Stop signal sent.', 'warn');
-    });
 
     document.getElementById('btnCmpSettings').addEventListener('click', () => this.openSettingsPlaceholder('cmp'));
     document.getElementById('btnFilterSettings').addEventListener('click', () => this.openSettingsPlaceholder('filter'));
     document.getElementById('btnSyncSettings').addEventListener('click', () => this.openSettingsPlaceholder('sync'));
 
+    // Exact MainDialog::onCompSettingsContext entries
     document.getElementById('btnCmpContext').addEventListener('click', (e) => {
       const cur = this.mainCfg?.cmpCfg?.compareVar || 'timeSize';
       openContextMenu(e.currentTarget, [
@@ -296,33 +298,105 @@ class MainDialog {
       ]);
     });
 
-    document.getElementById('btnFilterContext').addEventListener('click', (e) => {
-      openContextMenu(e.currentTarget, [
-        { label: 'Configure filter settings (F7)...', icon: 'options_filter.png', onClick: () => this.openSettingsPlaceholder('filter') },
+    // Exact MainDialog::onGlobalFilterContext entries: Copy, Paste, sep, Cut
+    document.getElementById('btnFilterContext').addEventListener('click', async (e) => {
+      const anchor = e.currentTarget;
+      const gf = this.mainCfg?.globalFilter || {};
+      const hasFilter = Boolean((gf.includeFilter && gf.includeFilter !== '*') || gf.excludeFilter || gf.unitTimeSpan !== 'none' || gf.unitSizeMin !== 'none' || gf.unitSizeMax !== 'none');
+      let clipObj = null;
+      try {
+        const txt = await navigator.clipboard.readText();
+        const parsed = JSON.parse(txt);
+        if (parsed && typeof parsed === 'object' && ('includeFilter' in parsed || 'excludeFilter' in parsed)) clipObj = parsed;
+      } catch {
+        // clipboard unavailable or non-JSON
+      }
+      openContextMenu(anchor, [
+        {
+          label: 'Copy',
+          icon: 'item_copy_sicon.png',
+          disabled: !hasFilter,
+          onClick: async () => {
+            try {
+              await navigator.clipboard.writeText(JSON.stringify(this.mainCfg.globalFilter));
+              toast('Copied filter settings to clipboard.', 'info');
+            } catch {
+              toast('Clipboard write unavailable.', 'warn');
+            }
+          },
+        },
+        {
+          label: 'Paste',
+          icon: 'item_paste_sicon.png',
+          disabled: !clipObj,
+          onClick: () => {
+            this.mainCfg.globalFilter = { ...this.mainCfg.globalFilter, ...clipObj };
+            this.persistActiveConfig();
+            toast('Pasted filter settings.', 'ok');
+          },
+        },
         { separator: true },
-        { label: 'Clear global exclusions', icon: 'reset_sicon.png', onClick: () => {
-          this.mainCfg.globalFilter.excludeFilter = '';
-          this.persistActiveConfig();
-          toast('Cleared global exclude filter.', 'info');
-        } },
+        {
+          label: 'Cut',
+          icon: 'item_cut_sicon.png',
+          disabled: !hasFilter,
+          onClick: async () => {
+            try {
+              await navigator.clipboard.writeText(JSON.stringify(this.mainCfg.globalFilter));
+            } catch { /* ignore */ }
+            this.mainCfg.globalFilter = { includeFilter: '*', excludeFilter: '', timeSpan: 0, unitTimeSpan: 'none', sizeMin: 0, unitSizeMin: 'none', sizeMax: 0, unitSizeMax: 'none' };
+            this.persistActiveConfig();
+            toast('Cut global filter settings.', 'info');
+          },
+        },
       ]);
     });
 
+    // Exact MainDialog::onSyncSettingsContext entries: Two way, Mirror, Update
     document.getElementById('btnSyncContext').addEventListener('click', (e) => {
       openContextMenu(e.currentTarget, [
         { label: 'Two way', icon: 'sync_twoway.png', onClick: () => this.setSyncVariant('twoWay') },
-        { label: 'Mirror →', icon: 'sync_mirror.png', onClick: () => this.setSyncVariant('mirror') },
-        { label: 'Update >', icon: 'sync_update.png', onClick: () => this.setSyncVariant('update') },
-        { separator: true },
-        { label: 'First Sync / Resync Baseline', icon: 'sync_twoway.png', tag: 'rclone', onClick: () => this.runRcloneResync() },
+        { label: 'Mirror', icon: 'sync_mirror.png', onClick: () => this.setSyncVariant('mirror') },
+        { label: 'Update', icon: 'sync_update.png', onClick: () => this.setSyncVariant('update') },
       ]);
     });
   }
 
+  _updateVariantLabels() {
+    const cmpLbl = document.getElementById('compareVariantLbl');
+    if (cmpLbl) {
+      const v = this.mainCfg?.cmpCfg?.compareVar || 'timeSize';
+      cmpLbl.textContent = v === 'content' ? 'File content' : v === 'size' ? 'File size' : 'Time and size';
+    }
+    const syncLbl = document.getElementById('syncVariantLbl');
+    if (syncLbl) {
+      const dcfg = this.mainCfg?.syncCfg?.directionCfg;
+      if (!dcfg) syncLbl.textContent = 'Two way';
+      else if (dcfg.mode === 'diff' && dcfg.dirs?.leftOnly === 'right' && dcfg.dirs?.rightOnly === 'right' && dcfg.dirs?.leftNewer === 'right' && dcfg.dirs?.rightNewer === 'right') {
+        syncLbl.textContent = 'Mirror →';
+      } else if (dcfg.mode === 'change' && dcfg.dirs?.left?.delete_ === 'none' && dcfg.dirs?.right?.create === 'none') {
+        syncLbl.textContent = 'Update >';
+      } else if (dcfg.mode === 'change' && dcfg.dirs?.left?.delete_ === 'right' && dcfg.dirs?.right?.delete_ === 'left') {
+        syncLbl.textContent = 'Two way';
+      } else {
+        syncLbl.textContent = 'Custom';
+      }
+    }
+  }
+
+  addFilterPhrase(relPath, include) {
+    const phrase = `/${String(relPath || '').replace(/\\/g, '/')}`;
+    const key = include ? 'includeFilter' : 'excludeFilter';
+    const cur = String(this.mainCfg.globalFilter[key] || '').trim();
+    this.mainCfg.globalFilter[key] = cur && cur !== '*' ? `${cur}\n${phrase}` : phrase;
+    this.persistActiveConfig();
+    toast(`${include ? 'Included' : 'Excluded'}: ${phrase}`, 'info');
+  }
+
   setCompareVariant(compareVar) {
     this.mainCfg.cmpCfg.compareVar = compareVar;
+    this._updateVariantLabels();
     this.persistActiveConfig();
-    toast(`Compare variant set to: ${compareVar === 'timeSize' ? 'File time and size' : compareVar === 'content' ? 'File content' : 'File size'}`, 'info');
   }
 
   setSyncVariant(variant) {
@@ -347,8 +421,8 @@ class MainDialog {
       },
     };
     this.mainCfg.syncCfg.directionCfg = dirSets[variant] || dirSets.twoWay;
+    this._updateVariantLabels();
     this.persistActiveConfig();
-    toast(`Sync mode set to: ${variant === 'twoWay' ? 'Two way' : variant === 'mirror' ? 'Mirror' : 'Update'}`, 'info');
   }
 
   // -------------------------------------------------------------------------
@@ -401,9 +475,7 @@ class MainDialog {
   }
 
   _updateSideHeaders() {
-    const l = this.mainCfg?.firstPair?.folderPathPhraseLeft?.trim() || 'Left Folder';
-    const r = this.mainCfg?.firstPair?.folderPathPhraseRight?.trim() || 'Right Folder';
-    this.fileGrid.setSideHeaders(l, r);
+    // Single-row 3-zone header uses "Relative path" | "Size" matching FreeFileSync 14.14
   }
 
   _schedulePersistConfig() {
@@ -432,6 +504,15 @@ class MainDialog {
     });
     document.getElementById('btnCfgSave').addEventListener('click', () => this.saveConfig(false));
     document.getElementById('btnCfgSaveAs').addEventListener('click', () => this.saveConfig(true));
+    document.getElementById('btnCfgSaveBatch').addEventListener('click', () => this.saveConfig(true, true));
+    document.getElementById('btnCloseConfig').addEventListener('click', () => {
+      if (window.innerWidth <= 960) this.toggleMobileSidebar(false);
+      else document.getElementById('panelConfig').hidden = true;
+    });
+    document.getElementById('btnCloseOverview').addEventListener('click', () => {
+      if (window.innerWidth <= 960) this.toggleMobileSidebar(false);
+      else document.getElementById('panelOverview').hidden = true;
+    });
   }
 
   _updateJobBadge() {
@@ -548,8 +629,7 @@ class MainDialog {
   // -------------------------------------------------------------------------
   _setBusy(isBusy) {
     this.busy = isBusy;
-    document.getElementById('btnCompare').hidden = isBusy;
-    document.getElementById('btnTopCancel').hidden = !isBusy;
+    document.getElementById('btnCompare').disabled = isBusy;
     document.getElementById('btnSync').disabled = isBusy;
   }
 
@@ -581,14 +661,15 @@ class MainDialog {
     }
   }
 
-  async runSync() {
+  async runSync(subsetRows = null) {
     if (this.busy) return;
-    if (!this.rows.length) {
+    const targetRows = Array.isArray(subsetRows) ? subsetRows : this.rows;
+    if (!targetRows.length) {
       toast('Run Compare (F5) before synchronizing.', 'warn');
       return;
     }
 
-    const stats = this._computeStats();
+    const stats = this._computeStats(targetRows);
     const opsCount = stats.createLeft + stats.createRight + stats.updateLeft + stats.updateRight + stats.deleteLeft + stats.deleteRight;
     if (opsCount === 0) {
       toast('Nothing to synchronize — folders are already in sync.', 'info');
@@ -609,7 +690,7 @@ class MainDialog {
     try {
       const res = await api.post('/api/sync', {
         mainCfg: this.mainCfg,
-        rows: this.rows,
+        rows: targetRows,
         jobName: this.activeProfileName || 'MuthuFileSync',
       });
       if (res.soundHint) playSound(res.soundHint);
@@ -665,20 +746,28 @@ class MainDialog {
       this.refreshDerivedStats();
     });
 
+    // Exact MainDialog::onViewTypeContextMouse on right-click
+    document.getElementById('btnViewType').addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      openContextMenu(e, [
+        { label: 'Difference\tF11', icon: 'compare.png', active: this.viewMode === 'diff', onClick: () => {
+          this.viewMode = 'diff';
+          this.fileGrid.setViewMode('diff');
+          this._updateViewModeIcon();
+          this.refreshDerivedStats();
+        } },
+        { label: 'Action\tF11', icon: 'start_sync.png', active: this.viewMode === 'action', onClick: () => {
+          this.viewMode = 'action';
+          this.fileGrid.setViewMode('action');
+          this._updateViewModeIcon();
+          this.refreshDerivedStats();
+        } },
+      ]);
+    });
+
+    // Exact MainDialog::onViewFilterContext entry: Save as default
     document.getElementById('btnViewFilterContext').addEventListener('click', (e) => {
       openContextMenu(e.currentTarget, [
-        { label: 'Show all categories', icon: 'viewtype_sync_action.png', onClick: () => {
-          Object.keys(this.viewFilter).forEach((k) => (this.viewFilter[k] = true));
-          this.fileGrid.setViewFilter(this.viewFilter);
-          this.refreshDerivedStats();
-        } },
-        { label: 'Hide equal & excluded', icon: 'cat_equal_sicon.png', onClick: () => {
-          this.viewFilter.equal = false;
-          this.viewFilter.excluded = false;
-          this.fileGrid.setViewFilter(this.viewFilter);
-          this.refreshDerivedStats();
-        } },
-        { separator: true },
         { label: 'Save as default', icon: 'cfg_save.png', onClick: async () => {
           try {
             await api.put('/api/config', {
@@ -690,7 +779,7 @@ class MainDialog {
                 },
               },
             });
-            toast('Saved current view filter as default.', 'ok');
+            toast('View settings saved', 'ok');
           } catch (err) {
             toast(err.message, 'err');
           }
@@ -706,7 +795,8 @@ class MainDialog {
     }
   }
 
-  _computeCountsAndStats() {
+  _computeCountsAndStats(sourceRows = null) {
+    const rows = Array.isArray(sourceRows) ? sourceRows : this.rows;
     const counts = {
       excluded: 0, equal: 0, conflict: 0,
       leftOnly: 0, rightOnly: 0, leftNewer: 0, rightNewer: 0, different: 0,
@@ -714,7 +804,7 @@ class MainDialog {
     };
     const stats = { deleteLeft: 0, updateLeft: 0, createLeft: 0, createRight: 0, updateRight: 0, deleteRight: 0, totalBytes: 0 };
 
-    for (const r of this.rows) {
+    for (const r of rows) {
       if (r.excluded) { counts.excluded++; continue; }
       if (r.cmpResult === 'FILE_EQUAL') counts.equal++;
       else if (r.cmpResult === 'FILE_LEFT_ONLY') counts.leftOnly++;
@@ -745,21 +835,29 @@ class MainDialog {
     return { counts, stats };
   }
 
-  _computeStats() {
-    return this._computeCountsAndStats().stats;
+  _computeStats(sourceRows = null) {
+    return this._computeCountsAndStats(sourceRows).stats;
   }
 
   refreshDerivedStats() {
     const { counts, stats } = this._computeCountsAndStats();
 
-    // Update static 7-column symmetric Statistics panel
-    document.getElementById('statDelL').textContent = String(stats.deleteLeft);
-    document.getElementById('statUpdL').textContent = String(stats.updateLeft);
-    document.getElementById('statCreL').textContent = String(stats.createLeft);
-    document.getElementById('statData').textContent = formatBytes(stats.totalBytes);
-    document.getElementById('statCreR').textContent = String(stats.createRight);
-    document.getElementById('statUpdR').textContent = String(stats.updateRight);
-    document.getElementById('statDelR').textContent = String(stats.deleteRight);
+    // Exact MainDialog::updateStatistics() (main_dlg.cpp:4760-4788):
+    // zero values => normal font weight + greyscaled icon; non-zero => bold + colored icon
+    const setStat = (cellId, txtId, val, isZero) => {
+      const cell = document.getElementById(cellId);
+      const txt = document.getElementById(txtId);
+      if (txt) txt.textContent = val;
+      if (cell) cell.classList.toggle('is-zero', Boolean(isZero));
+    };
+
+    setStat('statCellDelL', 'statDelL', String(stats.deleteLeft), stats.deleteLeft === 0);
+    setStat('statCellUpdL', 'statUpdL', String(stats.updateLeft), stats.updateLeft === 0);
+    setStat('statCellCreL', 'statCreL', String(stats.createLeft), stats.createLeft === 0);
+    setStat('statCellData', 'statData', formatBytes(stats.totalBytes), stats.totalBytes === 0);
+    setStat('statCellCreR', 'statCreR', String(stats.createRight), stats.createRight === 0);
+    setStat('statCellUpdR', 'statUpdR', String(stats.updateRight), stats.updateRight === 0);
+    setStat('statCellDelR', 'statDelR', String(stats.deleteRight), stats.deleteRight === 0);
 
     // Dynamic Select View buttons: ONLY display categories where count > 0
     const defs = this.viewMode === 'diff' ? DIFF_VIEW_BUTTONS : ACTION_VIEW_BUTTONS;
@@ -888,7 +986,6 @@ class MainDialog {
 
   _bindMobileDrawer() {
     document.getElementById('btnMobileSidebar').addEventListener('click', () => this.toggleMobileSidebar());
-    document.getElementById('btnCloseSidebar').addEventListener('click', () => this.toggleMobileSidebar(false));
     document.getElementById('sidebarBackdrop').addEventListener('click', () => this.toggleMobileSidebar(false));
   }
 
@@ -913,6 +1010,8 @@ class MainDialog {
     const sidebar = document.getElementById('sidebar');
     sidebar.classList.remove('collapsed');
     sidebar.style.width = '270px';
+    document.getElementById('panelConfig').hidden = false;
+    document.getElementById('panelOverview').hidden = false;
     document.getElementById('mainVSplitter').classList.remove('hidden');
     document.getElementById('panelConfig').style.flex = '0 0 42%';
     toast('Layout reset to defaults.', 'info');
@@ -935,6 +1034,14 @@ class MainDialog {
       if (e.key === 'F7') { e.preventDefault(); this.openSettingsPlaceholder('filter'); return; }
       if (e.key === 'F8') { e.preventDefault(); this.openSettingsPlaceholder('sync'); return; }
       if (e.key === 'F9') { e.preventDefault(); this.runSync(); return; }
+      if (e.key === 'F11') {
+        e.preventDefault();
+        this.viewMode = this.viewMode === 'action' ? 'diff' : 'action';
+        this.fileGrid.setViewMode(this.viewMode);
+        this._updateViewModeIcon();
+        this.refreshDerivedStats();
+        return;
+      }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') { e.preventDefault(); this.toggleSearchBar(true); return; }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); this.saveConfig(false); return; }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'n') { e.preventDefault(); this.newConfig(); return; }

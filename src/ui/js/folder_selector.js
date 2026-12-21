@@ -1,7 +1,7 @@
 // MuthuFileSync — Folder Pairs Bar & Local Folder Picker (Windows Native + Android Built-in Browser)
 // Mirrors FreeFileSync/Source/ui/folder_selector.cpp
 
-import { api, escapeHtml, iconUrl, isCloudSpec, openModal, promptDialog, toast } from './shared.js';
+import { api, escapeHtml, iconUrl, isCloudSpec, openContextMenu, openModal, promptDialog, toast } from './shared.js';
 
 /**
  * Built-in Local Folder Browser modal (used on Android/Termux and as Windows fallback).
@@ -132,6 +132,13 @@ export class FolderSelector {
     this.containerEl = containerEl;
     this.cb = callbacks;
     this.isWindows = false;
+    this.historyLeft = [];
+    this.historyRight = [];
+  }
+
+  setHistory(left = [], right = []) {
+    this.historyLeft = Array.isArray(left) ? left : [];
+    this.historyRight = Array.isArray(right) ? right : [];
   }
 
   setPlatform(platform) {
@@ -146,6 +153,12 @@ export class FolderSelector {
     const pairs = this.getPairs(mainCfg);
     this.containerEl.innerHTML = '';
 
+    // Subtle "Drag & drop" captions above Left/Right path boxes on first row (FolderPairPanelGenerated)
+    const dndRow = document.createElement('div');
+    dndRow.className = 'pair-dnd-row';
+    dndRow.innerHTML = `<span></span><span>Drag &amp; drop</span><span></span><span>Drag &amp; drop</span>`;
+    this.containerEl.appendChild(dndRow);
+
     pairs.forEach((pair, idx) => {
       const row = document.createElement('div');
       row.className = 'pair-row';
@@ -155,28 +168,32 @@ export class FolderSelector {
       const rightVal = pair.folderPathPhraseRight || '';
       const leftCloud = isCloudSpec(leftVal);
       const rightCloud = isCloudSpec(rightVal);
-      const canRemove = pairs.length > 1;
+      const isFirst = idx === 0;
 
       row.innerHTML = `
         <div class="pair-edge-btns">
-          <button type="button" class="pair-mini-btn" data-act="add" title="Add folder pair">
-            <img src="${iconUrl('item_add.png')}" alt="+">
-          </button>
-          <button type="button" class="pair-mini-btn" data-act="remove" title="Remove folder pair" ${canRemove ? '' : 'disabled style="opacity:0.4;cursor:default"'}>
-            <img src="${iconUrl('item_remove.png')}" alt="-">
-          </button>
+          ${isFirst
+            ? `<button type="button" class="pair-mini-btn" data-act="add" title="Add folder pair">
+                 <img src="${iconUrl('item_add.png')}" alt="+">
+               </button>`
+            : `<button type="button" class="pair-mini-btn" data-act="remove" title="Remove folder pair">
+                 <img src="${iconUrl('item_remove.png')}" alt="-">
+               </button>`}
         </div>
 
         <div class="pair-side pair-side-left">
-          <input type="text" class="pair-input${leftCloud ? ' is-cloud' : ''}" data-side="left" value="${escapeHtml(leftVal)}" placeholder="Left folder path or remote:path" autocomplete="off">
-          <button type="button" class="browse-btn" data-act="browse-left" title="Select left folder">Browse</button>
-          <button type="button" class="cloud-btn" data-act="cloud-left" title="Access online storage (rclone)">
+          <div class="pair-input-wrap">
+            <input type="text" class="pair-input${leftCloud ? ' is-cloud' : ''}" data-side="left" value="${escapeHtml(leftVal)}" placeholder="" autocomplete="off">
+            <button type="button" class="hist-arrow-btn" data-act="hist-left" title="Folder history">&#9662;</button>
+          </div>
+          <button type="button" class="browse-btn" data-act="browse-left" title="Select a folder">Browse</button>
+          <button type="button" class="cloud-btn" data-act="cloud-left" title="Access online storage">
             <img src="${iconUrl('cloud_small.png')}" alt="Cloud">
           </button>
         </div>
 
         <div class="pair-center">
-          <button type="button" class="swap-btn" data-act="swap" title="Swap left and right sides">
+          <button type="button" class="swap-btn" data-act="swap" title="Swap sides">
             <img src="${iconUrl('swap_slim.png')}" alt="Swap">
           </button>
           ${pairs.length > 1 ? `
@@ -194,9 +211,12 @@ export class FolderSelector {
         </div>
 
         <div class="pair-side pair-side-right">
-          <input type="text" class="pair-input${rightCloud ? ' is-cloud' : ''}" data-side="right" value="${escapeHtml(rightVal)}" placeholder="Right folder path or remote:path" autocomplete="off">
-          <button type="button" class="browse-btn" data-act="browse-right" title="Select right folder">Browse</button>
-          <button type="button" class="cloud-btn" data-act="cloud-right" title="Access online storage (rclone)">
+          <div class="pair-input-wrap">
+            <input type="text" class="pair-input${rightCloud ? ' is-cloud' : ''}" data-side="right" value="${escapeHtml(rightVal)}" placeholder="" autocomplete="off">
+            <button type="button" class="hist-arrow-btn" data-act="hist-right" title="Folder history">&#9662;</button>
+          </div>
+          <button type="button" class="browse-btn" data-act="browse-right" title="Select a folder">Browse</button>
+          <button type="button" class="cloud-btn" data-act="cloud-right" title="Access online storage">
             <img src="${iconUrl('cloud_small.png')}" alt="Cloud">
           </button>
         </div>
@@ -214,10 +234,31 @@ export class FolderSelector {
       leftInput.addEventListener('input', () => updateSide('left', leftInput.value));
       rightInput.addEventListener('input', () => updateSide('right', rightInput.value));
 
-      row.querySelector('[data-act="add"]').addEventListener('click', () => this.cb.onAddPair?.(idx));
-      row.querySelector('[data-act="remove"]').addEventListener('click', () => {
-        if (canRemove) this.cb.onRemovePair?.(idx);
-      });
+      const showHistory = (ev, side, inputEl) => {
+        const list = side === 'left' ? this.historyLeft : this.historyRight;
+        if (!list.length) {
+          openContextMenu(ev.currentTarget, [{ label: '(No history yet)', disabled: true }]);
+          return;
+        }
+        openContextMenu(
+          ev.currentTarget,
+          list.map((h) => ({
+            label: h,
+            icon: isCloudSpec(h) ? 'cloud_small.png' : 'root_folder.png',
+            onClick: () => {
+              inputEl.value = h;
+              updateSide(side, h);
+            },
+          }))
+        );
+      };
+      row.querySelector('[data-act="hist-left"]').addEventListener('click', (e) => showHistory(e, 'left', leftInput));
+      row.querySelector('[data-act="hist-right"]').addEventListener('click', (e) => showHistory(e, 'right', rightInput));
+
+      const addBtn = row.querySelector('[data-act="add"]');
+      if (addBtn) addBtn.addEventListener('click', () => this.cb.onAddPair?.(idx));
+      const remBtn = row.querySelector('[data-act="remove"]');
+      if (remBtn) remBtn.addEventListener('click', () => this.cb.onRemovePair?.(idx));
       row.querySelector('[data-act="swap"]').addEventListener('click', () => this.cb.onSwapPair?.(idx));
 
       row.querySelector('[data-act="browse-left"]').addEventListener('click', () => this.browseLocal(idx, 'left', leftInput));

@@ -1,18 +1,21 @@
-// MuthuFileSync — Center 7-Column Symmetric File Comparison Grid
-// Mirrors FreeFileSync/Source/ui/file_grid.cpp
+// MuthuFileSync — Center TripleSplitter File Comparison Grid
+// Exact 1:1 port of FreeFileSync/Source/ui/file_grid.cpp + triple_splitter.cpp:
+//   Left Rim (Relative path | [Date] | Size) | 10px Sash |
+//   Center (Checkbox | Difference | Action)  | 10px Sash |
+//   Right Rim (Relative path | [Date] | Size)
 
 import { escapeHtml, formatBytes, formatDate, iconUrl, openContextMenu } from './shared.js';
 
 export const ACTION_META = {
-  SO_CREATE_RIGHT:       { icon: 'so_create_right_sicon.png', label: 'Create right',       rowClass: 'row-create' },
-  SO_CREATE_LEFT:        { icon: 'so_create_left_sicon.png',  label: 'Create left',        rowClass: 'row-create' },
-  SO_OVERWRITE_RIGHT:    { icon: 'so_update_right_sicon.png', label: 'Update right',       rowClass: 'row-update' },
-  SO_OVERWRITE_LEFT:     { icon: 'so_update_left_sicon.png',  label: 'Update left',        rowClass: 'row-update' },
-  SO_DELETE_RIGHT:       { icon: 'so_delete_right_sicon.png', label: 'Delete right',       rowClass: 'row-delete' },
-  SO_DELETE_LEFT:        { icon: 'so_delete_left_sicon.png',  label: 'Delete left',        rowClass: 'row-delete' },
-  SO_DO_NOTHING:         { icon: 'so_none_sicon.png',         label: 'Do nothing',         rowClass: '' },
-  SO_EQUAL:              { icon: 'cat_equal_sicon.png',       label: 'Equal',              rowClass: 'row-equal' },
-  SO_UNRESOLVED_CONFLICT:{ icon: 'cat_conflict_small.png',    label: 'Unresolved conflict',rowClass: 'row-conflict' },
+  SO_CREATE_RIGHT:        { icon: 'so_create_right_sicon.png', label: 'Create right',        rowClass: 'row-create' },
+  SO_CREATE_LEFT:         { icon: 'so_create_left_sicon.png',  label: 'Create left',         rowClass: 'row-create' },
+  SO_OVERWRITE_RIGHT:     { icon: 'so_update_right_sicon.png', label: 'Update right',        rowClass: 'row-update' },
+  SO_OVERWRITE_LEFT:      { icon: 'so_update_left_sicon.png',  label: 'Update left',         rowClass: 'row-update' },
+  SO_DELETE_RIGHT:        { icon: 'so_delete_right_sicon.png', label: 'Delete right',        rowClass: 'row-delete' },
+  SO_DELETE_LEFT:         { icon: 'so_delete_left_sicon.png',  label: 'Delete left',         rowClass: 'row-delete' },
+  SO_DO_NOTHING:          { icon: 'so_none_sicon.png',         label: 'Do nothing',          rowClass: '' },
+  SO_EQUAL:               { icon: 'cat_equal_sicon.png',       label: 'Equal',               rowClass: 'row-equal' },
+  SO_UNRESOLVED_CONFLICT: { icon: 'cat_conflict_small.png',    label: 'Unresolved conflict', rowClass: 'row-conflict' },
 };
 
 export const CMP_META = {
@@ -40,37 +43,72 @@ export class FileGrid {
     this.searchText = '';
     this.searchMatchCase = false;
     this.viewFilter = null;
+    this.showDateCol = false;
 
     this._bindHeaders();
+    this._applyDateColVisibility();
+    this._updateCenterHeaderIcons();
   }
 
   _bindHeaders() {
-    const thead = this.el.table.querySelector('thead');
-    thead.querySelectorAll('th.sortable').forEach((th) => {
-      th.addEventListener('click', () => {
-        const col = th.dataset.sort;
+    const hdr = this.el.header;
+    if (!hdr) return;
+
+    hdr.querySelectorAll('.sortable').forEach((cell) => {
+      cell.addEventListener('click', () => {
+        const col = cell.dataset.sort;
         if (this.sortCol === col) this.sortAsc = !this.sortAsc;
         else {
           this.sortCol = col;
-          this.sortAsc = true;
+          this.sortAsc = col === 'name';
         }
         this._updateSortIndicators();
         this.render();
       });
     });
-  }
 
-  _updateSortIndicators() {
-    const thead = this.el.table.querySelector('thead');
-    thead.querySelectorAll('th.sortable .sort-ind').forEach((sp) => (sp.textContent = ''));
-    thead.querySelectorAll(`th.sortable[data-sort="${this.sortCol}"] .sort-ind`).forEach((sp) => {
-      sp.textContent = this.sortAsc ? '▲' : '▼';
+    const diffHdr = hdr.querySelector('#hdrDiffMode');
+    const actHdr = hdr.querySelector('#hdrActionMode');
+    if (diffHdr) diffHdr.addEventListener('click', () => this.cb.onSetViewMode?.('diff'));
+    if (actHdr) actHdr.addEventListener('click', () => this.cb.onSetViewMode?.('action'));
+
+    hdr.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      openContextMenu(e, [
+        {
+          label: this.showDateCol ? 'Hide Date column' : 'Show Date column',
+          icon: 'time.png',
+          onClick: () => {
+            this.showDateCol = !this.showDateCol;
+            this._applyDateColVisibility();
+            this.render();
+          },
+        },
+      ]);
     });
   }
 
-  setSideHeaders(leftLabel, rightLabel) {
-    if (this.el.leftSideHeader) this.el.leftSideHeader.textContent = leftLabel || 'Left Folder';
-    if (this.el.rightSideHeader) this.el.rightSideHeader.textContent = rightLabel || 'Right Folder';
+  _applyDateColVisibility() {
+    if (!this.el.header) return;
+    this.el.header.querySelectorAll('.col-opt-date').forEach((el) => {
+      el.hidden = !this.showDateCol;
+    });
+  }
+
+  _updateCenterHeaderIcons() {
+    if (!this.el.header) return;
+    const diffHdr = this.el.header.querySelector('#hdrDiffMode');
+    const actHdr = this.el.header.querySelector('#hdrActionMode');
+    if (diffHdr) diffHdr.classList.toggle('hdr-inactive', this.viewMode !== 'diff');
+    if (actHdr) actHdr.classList.toggle('hdr-inactive', this.viewMode !== 'action');
+  }
+
+  _updateSortIndicators() {
+    if (!this.el.header) return;
+    this.el.header.querySelectorAll('.sortable .sort-ind').forEach((sp) => (sp.textContent = ''));
+    this.el.header.querySelectorAll(`.sortable[data-sort="${this.sortCol}"] .sort-ind`).forEach((sp) => {
+      sp.textContent = this.sortAsc ? '▲' : '▼';
+    });
   }
 
   setData(rows = []) {
@@ -80,6 +118,7 @@ export class FileGrid {
 
   setViewMode(mode) {
     this.viewMode = mode === 'diff' ? 'diff' : 'action';
+    this._updateCenterHeaderIcons();
     this.render();
   }
 
@@ -149,7 +188,6 @@ export class FileGrid {
       return true;
     });
 
-    // Sort
     visible.sort((a, b) => {
       let cmp = 0;
       switch (this.sortCol) {
@@ -157,7 +195,6 @@ export class FileGrid {
         case 'rightSize': cmp = (a.right?.size || -1) - (b.right?.size || -1); break;
         case 'leftDate': cmp = (a.left?.mtimeMs || 0) - (b.left?.mtimeMs || 0); break;
         case 'rightDate': cmp = (a.right?.mtimeMs || 0) - (b.right?.mtimeMs || 0); break;
-        case 'action': cmp = String(a.action).localeCompare(String(b.action)); break;
         case 'name':
         default:
           cmp = String(a.relPath).localeCompare(String(b.relPath), undefined, { sensitivity: 'base' });
@@ -166,37 +203,15 @@ export class FileGrid {
     });
 
     this.filteredRows = visible;
-    this._updateSummaryBar(visible);
-
     if (this.el.searchCount) {
       this.el.searchCount.textContent = q ? `${visible.length} match(es)` : '';
     }
 
-    const tbody = this.el.tbody;
-    tbody.innerHTML = '';
+    const host = this.el.tbody;
+    host.innerHTML = '';
 
-    if (this.allRows.length === 0) {
-      tbody.innerHTML = `
-        <tr class="grid-empty-row">
-          <td colspan="7">
-            <div class="empty-state">
-              <img src="${iconUrl('FreeFileSync.png')}" alt="">
-              <div>Select left and right folders above, then press <strong>Compare (F5)</strong>.</div>
-            </div>
-          </td>
-        </tr>`;
-      return;
-    }
-
-    if (visible.length === 0) {
-      tbody.innerHTML = `
-        <tr class="grid-empty-row">
-          <td colspan="7">
-            <div class="empty-state">
-              <div>No items match the current view or search filter.</div>
-            </div>
-          </td>
-        </tr>`;
+    // Empty grid keeps clean full-height TripleSplitter sash rails visible (matching native FFS)
+    if (this.allRows.length === 0 || visible.length === 0) {
       return;
     }
 
@@ -204,39 +219,39 @@ export class FileGrid {
     const frag = document.createDocumentFragment();
 
     for (const row of slice) {
-      const tr = document.createElement('tr');
+      const div = document.createElement('div');
+      div.className = 'grid-row';
       const actMeta = ACTION_META[row.action] || ACTION_META.SO_DO_NOTHING;
       const cmpMeta = CMP_META[row.cmpResult] || CMP_META.FILE_EQUAL;
 
-      if (row.excluded) tr.classList.add('row-excluded');
-      else if (actMeta.rowClass) tr.classList.add(actMeta.rowClass);
-      if (!row.left || !row.right) tr.classList.add('row-missing');
+      if (row.excluded) div.classList.add('row-excluded');
+      else if (actMeta.rowClass) div.classList.add(actMeta.rowClass);
 
       const fileIcon = row.isDir ? 'root_folder.png' : 'file_plus_16.png';
-      const centerIcon = this.viewMode === 'diff' ? cmpMeta.icon : actMeta.icon;
-      const centerTip = this.viewMode === 'diff' ? cmpMeta.label : actMeta.label;
       const canCheck = !row.excluded && row.action !== 'SO_EQUAL';
+      const isDiffView = this.viewMode === 'diff';
 
-      tr.innerHTML = `
-        <td class="${row.left ? '' : 'cell-side-missing'}" title="${escapeHtml(row.relPath)}">
-          ${row.left ? `<div class="cell-name"><img src="${iconUrl(fileIcon)}" alt=""><span>${escapeHtml(row.relPath)}</span></div>` : ''}
-        </td>
-        <td class="num ${row.left ? '' : 'cell-side-missing'}">${row.left && !row.isDir ? formatBytes(row.left.size) : ''}</td>
-        <td class="num col-l-date ${row.left ? '' : 'cell-side-missing'}">${row.left ? formatDate(row.left.mtimeMs) : ''}</td>
-        <td class="cell-action" title="${escapeHtml(centerTip)} — Click for action menu">
-          <div class="action-pill">
-            ${canCheck ? `<input type="checkbox" class="action-chk" ${row.selected ? 'checked' : ''} aria-label="Include item">` : ''}
-            <img src="${iconUrl(centerIcon)}" alt="${escapeHtml(centerTip)}">
-          </div>
-        </td>
-        <td class="${row.right ? '' : 'cell-side-missing'}" title="${escapeHtml(row.relPath)}">
-          ${row.right ? `<div class="cell-name"><img src="${iconUrl(fileIcon)}" alt=""><span>${escapeHtml(row.relPath)}</span></div>` : ''}
-        </td>
-        <td class="num ${row.right ? '' : 'cell-side-missing'}">${row.right && !row.isDir ? formatBytes(row.right.size) : ''}</td>
-        <td class="num col-r-date ${row.right ? '' : 'cell-side-missing'}">${row.right ? formatDate(row.right.mtimeMs) : ''}</td>
+      div.innerHTML = `
+        <div class="g-pane g-left${row.left ? '' : ' side-missing'}" title="${escapeHtml(row.relPath)}">
+          <div class="g-path">${row.left ? `<img src="${iconUrl(fileIcon)}" alt=""><span>${escapeHtml(row.relPath)}</span>` : ''}</div>
+          ${this.showDateCol ? `<div class="g-date">${row.left ? formatDate(row.left.mtimeMs) : ''}</div>` : ''}
+          <div class="g-size">${row.left && !row.isDir ? formatBytes(row.left.size) : ''}</div>
+        </div>
+        <div class="g-sash-gap"></div>
+        <div class="g-center" title="${escapeHtml(isDiffView ? cmpMeta.label : actMeta.label)} — Click/Right-click">
+          <div class="g-c-chk">${canCheck ? `<input type="checkbox" class="action-chk" ${row.selected ? 'checked' : ''} aria-label="Include item">` : ''}</div>
+          <div class="g-c-diff${isDiffView ? '' : ' g-c-dim'}"><img src="${iconUrl(cmpMeta.icon)}" alt="${escapeHtml(cmpMeta.label)}"></div>
+          <div class="g-c-act${isDiffView ? ' g-c-dim' : ''}"><img src="${iconUrl(actMeta.icon)}" alt="${escapeHtml(actMeta.label)}"></div>
+        </div>
+        <div class="g-sash-gap"></div>
+        <div class="g-pane g-right${row.right ? '' : ' side-missing'}" title="${escapeHtml(row.relPath)}">
+          <div class="g-path">${row.right ? `<img src="${iconUrl(fileIcon)}" alt=""><span>${escapeHtml(row.relPath)}</span>` : ''}</div>
+          ${this.showDateCol ? `<div class="g-date">${row.right ? formatDate(row.right.mtimeMs) : ''}</div>` : ''}
+          <div class="g-size">${row.right && !row.isDir ? formatBytes(row.right.size) : ''}</div>
+        </div>
       `;
 
-      const chk = tr.querySelector('.action-chk');
+      const chk = div.querySelector('.action-chk');
       if (chk) {
         chk.addEventListener('click', (e) => {
           e.stopPropagation();
@@ -245,28 +260,22 @@ export class FileGrid {
         });
       }
 
-      tr.querySelector('.cell-action').addEventListener('click', (e) => {
+      div.querySelector('.g-center').addEventListener('click', (e) => {
         if (e.target === chk) return;
         this._openRowActionMenu(e, row);
       });
-
-      tr.addEventListener('contextmenu', (e) => {
+      div.addEventListener('contextmenu', (e) => {
         e.preventDefault();
         this._openRowActionMenu(e, row);
       });
 
-      frag.appendChild(tr);
+      frag.appendChild(div);
     }
 
-    tbody.appendChild(frag);
-
-    if (visible.length > MAX_RENDER_ROWS) {
-      const note = document.createElement('tr');
-      note.innerHTML = `<td colspan="7" style="text-align:center;color:var(--fg-subtle);padding:8px">Showing first ${MAX_RENDER_ROWS} of ${visible.length} rows. Use Overview or Find (Ctrl+F) to narrow results.</td>`;
-      tbody.appendChild(note);
-    }
+    host.appendChild(frag);
   }
 
+  // Exact MainDialog::onGridContextRim entries
   _openRowActionMenu(event, row) {
     const setAct = (action) => {
       row.action = action;
@@ -277,23 +286,18 @@ export class FileGrid {
     };
 
     const items = [];
-    if (row.left) {
-      items.push({ label: 'Copy / Update → Right', icon: row.right ? 'so_update_right_sicon.png' : 'so_create_right_sicon.png', active: row.action === 'SO_CREATE_RIGHT' || row.action === 'SO_OVERWRITE_RIGHT', onClick: () => setAct(row.right ? 'SO_OVERWRITE_RIGHT' : 'SO_CREATE_RIGHT') });
-    }
-    if (row.right) {
-      items.push({ label: 'Copy / Update ← Left', icon: row.left ? 'so_update_left_sicon.png' : 'so_create_left_sicon.png', active: row.action === 'SO_CREATE_LEFT' || row.action === 'SO_OVERWRITE_LEFT', onClick: () => setAct(row.left ? 'SO_OVERWRITE_LEFT' : 'SO_CREATE_LEFT') });
-    }
+    const rightAct = row.left ? (row.right ? 'SO_OVERWRITE_RIGHT' : 'SO_CREATE_RIGHT') : 'SO_DELETE_RIGHT';
+    const leftAct = row.right ? (row.left ? 'SO_OVERWRITE_LEFT' : 'SO_CREATE_LEFT') : 'SO_DELETE_LEFT';
+    const nonEqual = row.action !== 'SO_EQUAL';
+
+    items.push({ label: 'Set direction: ->\tAlt+Right', icon: ACTION_META[rightAct].icon, disabled: !nonEqual, active: row.action === rightAct, onClick: () => setAct(rightAct) });
+    items.push({ label: 'Set direction: -\tAlt+Down', icon: 'so_none_sicon.png', disabled: !nonEqual, active: row.action === 'SO_DO_NOTHING', onClick: () => setAct('SO_DO_NOTHING') });
+    items.push({ label: 'Set direction: <-\tAlt+Left', icon: ACTION_META[leftAct].icon, disabled: !nonEqual, active: row.action === leftAct, onClick: () => setAct(leftAct) });
     items.push({ separator: true });
-    if (row.left) {
-      items.push({ label: 'Delete Left', icon: 'so_delete_left_sicon.png', active: row.action === 'SO_DELETE_LEFT', onClick: () => setAct('SO_DELETE_LEFT') });
-    }
-    if (row.right) {
-      items.push({ label: 'Delete Right', icon: 'so_delete_right_sicon.png', active: row.action === 'SO_DELETE_RIGHT', onClick: () => setAct('SO_DELETE_RIGHT') });
-    }
-    items.push({ separator: true });
-    items.push({ label: 'Do nothing', icon: 'so_none_sicon.png', active: row.action === 'SO_DO_NOTHING', onClick: () => setAct('SO_DO_NOTHING') });
+    items.push({ label: 'Include via filter', icon: 'filter_include.png', onClick: () => this.cb.onFilterPhrase?.(row.relPath, true) });
+    items.push({ label: 'Exclude via filter', icon: 'filter_exclude.png', onClick: () => this.cb.onFilterPhrase?.(row.relPath, false) });
     items.push({
-      label: row.selected ? 'Deselect item' : 'Select item',
+      label: row.selected ? 'Exclude temporarily\tSpace' : 'Include temporarily\tSpace',
       icon: row.selected ? 'checkbox_false.png' : 'checkbox_true.png',
       onClick: () => {
         row.selected = !row.selected;
@@ -301,32 +305,13 @@ export class FileGrid {
         this.render();
       },
     });
+    items.push({ separator: true });
+    items.push({
+      label: 'Synchronize selection\tEnter',
+      icon: 'start_sync_selection.png',
+      disabled: !row.selected || row.action === 'SO_EQUAL' || row.action === 'SO_DO_NOTHING',
+      onClick: () => this.cb.onSyncSelection?.([row]),
+    });
     openContextMenu(event, items);
-  }
-
-  _updateSummaryBar(visibleRows) {
-    let lDirs = 0, lFiles = 0, lBytes = 0;
-    let rDirs = 0, rFiles = 0, rBytes = 0;
-    for (const r of visibleRows) {
-      if (r.left) {
-        if (r.isDir) lDirs++;
-        else { lFiles++; lBytes += r.left.size || 0; }
-      }
-      if (r.right) {
-        if (r.isDir) rDirs++;
-        else { rFiles++; rBytes += r.right.size || 0; }
-      }
-    }
-    if (this.el.sumLeftDirs) this.el.sumLeftDirs.textContent = String(lDirs);
-    if (this.el.sumLeftFiles) this.el.sumLeftFiles.textContent = String(lFiles);
-    if (this.el.sumLeftBytes) this.el.sumLeftBytes.textContent = formatBytes(lBytes);
-    if (this.el.sumRightDirs) this.el.sumRightDirs.textContent = String(rDirs);
-    if (this.el.sumRightFiles) this.el.sumRightFiles.textContent = String(rFiles);
-    if (this.el.sumRightBytes) this.el.sumRightBytes.textContent = formatBytes(rBytes);
-    if (this.el.sumCenterText) {
-      this.el.sumCenterText.textContent = this.allRows.length
-        ? `${visibleRows.length} / ${this.allRows.length} items shown`
-        : 'Ready';
-    }
   }
 }

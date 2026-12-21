@@ -119,7 +119,7 @@
         <section class="aui-panel cfg-panel" id="panelConfig">
           <div class="aui-caption">
             <span>Configuration</span>
-            <button type="button" class="caption-btn mobile-only" id="btnCloseSidebar" title="Close">&times;</button>
+            <button type="button" class="caption-close-btn" id="btnCloseConfig" title="Hide Configuration">&times;</button>
           </div>
           <div class="cfg-toolbar">
             <button type="button" class="cfg-tb-btn" id="btnCfgNew" title="New configuration (Ctrl+N)">
@@ -134,10 +134,17 @@
               <img src="/resources/icons/cfg_save.png" alt="">
               <span>Save</span>
             </button>
-            <button type="button" class="cfg-tb-btn" id="btnCfgSaveAs" title="Save as...">
-              <img src="/resources/icons/cfg_batch.png" alt="">
-              <span>Save as...</span>
-            </button>
+            <div class="cfg-tb-saveas">
+              <div class="cfg-tb-pair">
+                <button type="button" class="cfg-tb-mini" id="btnCfgSaveAs" title="Save as...">
+                  <img src="/resources/icons/cfg_save.png" alt="">
+                </button>
+                <button type="button" class="cfg-tb-mini" id="btnCfgSaveBatch" title="Save as batch job...">
+                  <img src="/resources/icons/cfg_batch.png" alt="">
+                </button>
+              </div>
+              <span class="cfg-tb-lbl">Save as...</span>
+            </div>
           </div>
           <div class="cfg-list-wrap">
             <table class="ffs-table cfg-table" id="cfgTable">
@@ -145,10 +152,11 @@
                 <tr>
                   <th class="col-name">Name</th>
                   <th class="col-sync">Last sync</th>
+                  <th class="col-status" title="Log"><img src="/resources/icons/log_file.png" alt="Log"></th>
                 </tr>
               </thead>
               <tbody id="cfgTableBody">
-                <tr class="empty-row"><td colspan="2">No saved profiles</td></tr>
+                <tr class="empty-row"><td colspan="3">No saved profiles</td></tr>
               </tbody>
             </table>
           </div>
@@ -160,7 +168,10 @@
         <section class="aui-panel overview-panel" id="panelOverview">
           <div class="aui-caption">
             <span>Overview</span>
-            <button type="button" class="caption-btn" id="btnOverviewReset" title="Show all folders" hidden>All</button>
+            <div class="caption-actions">
+              <button type="button" class="caption-btn" id="btnOverviewReset" title="Show all folders" hidden>All</button>
+              <button type="button" class="caption-close-btn" id="btnCloseOverview" title="Hide Overview">&times;</button>
+            </div>
           </div>
           <div class="overview-wrap">
             <table class="ffs-table overview-table" id="overviewTable">
@@ -172,7 +183,7 @@
                 </tr>
               </thead>
               <tbody id="overviewTableBody">
-                <tr class="empty-row"><td colspan="3">Run Compare (F5) to view overview</td></tr>
+                <tr class="empty-row"><td colspan="3">&nbsp;</td></tr>
               </tbody>
             </table>
           </div>
@@ -183,20 +194,19 @@
 
       <!-- Right Main Content Area -->
       <main class="main-area" id="mainArea">
-        <!-- Top Header Toolbar: [Compare (F5)] | [F6][▸] [F7][▸] [F8][▸] | [Synchronize (F9)] -->
+        <!-- Top Header Toolbar: Exact 3-equal-column bSizerTopButtons (gui_generated.cpp:133-219) -->
         <header class="top-buttons-panel" id="panelTopButtons">
-          <div class="top-btn-group top-btn-left">
+          <div class="top-col top-col-left">
             <button type="button" class="big-action-btn btn-compare" id="btnCompare" title="Start comparison (F5)">
               <img src="/resources/icons/compare.png" alt="">
-              <span>Compare</span>
-            </button>
-            <button type="button" class="big-action-btn btn-stop" id="btnTopCancel" title="Stop current operation" hidden>
-              <img src="/resources/icons/msg_error.png" alt="">
-              <span>Cancel</span>
+              <span class="big-btn-text">
+                <strong>Compare</strong>
+                <small id="compareVariantLbl">Time and size</small>
+              </span>
             </button>
           </div>
 
-          <div class="top-gear-group">
+          <div class="top-col top-col-center">
             <div class="split-btn" data-split="cmp">
               <button type="button" class="gear-btn" id="btnCmpSettings" title="Comparison settings (F6)">
                 <img src="/resources/icons/options_compare.png" alt="">
@@ -204,11 +214,11 @@
               <button type="button" class="split-arrow" id="btnCmpContext" title="Quick comparison variant" aria-haspopup="true">&#9662;</button>
             </div>
 
-            <div class="split-btn" data-split="filter">
-              <button type="button" class="gear-btn" id="btnFilterSettings" title="Filter settings (F7)">
+            <div class="split-btn top-filter-split" data-split="filter">
+              <button type="button" class="gear-btn gear-btn-wide" id="btnFilterSettings" title="Filter settings (F7)">
                 <img src="/resources/icons/options_filter.png" alt="">
               </button>
-              <button type="button" class="split-arrow" id="btnFilterContext" title="Quick filter actions" aria-haspopup="true">&#9662;</button>
+              <button type="button" class="split-arrow" id="btnFilterContext" title="Filter clipboard actions" aria-haspopup="true">&#9662;</button>
             </div>
 
             <div class="split-btn" data-split="sync">
@@ -219,10 +229,13 @@
             </div>
           </div>
 
-          <div class="top-btn-group top-btn-right">
+          <div class="top-col top-col-right">
             <button type="button" class="big-action-btn btn-sync" id="btnSync" title="Start synchronization (F9)">
               <img src="/resources/icons/start_sync.png" alt="">
-              <span>Synchronize</span>
+              <span class="big-btn-text">
+                <strong>Synchronize</strong>
+                <small id="syncVariantLbl">Two way</small>
+              </span>
             </button>
           </div>
         </header>
@@ -232,52 +245,46 @@
           <div id="folderPairsList" class="folder-pairs-list"></div>
         </section>
 
-        <!-- Center 7-Column Grid -->
+        <!-- Center TripleSplitter Grid (file_grid.cpp + triple_splitter.cpp) -->
         <section class="grid-panel" id="panelCenter">
-          <div class="grid-scroll" id="fileGridScroll">
-            <table class="ffs-grid" id="fileGrid" aria-label="Comparison Results">
-              <thead>
-                <tr class="group-header">
-                  <th colspan="3" class="side-head side-head-l" id="leftSideHeader">Left Folder</th>
-                  <th class="center-head">Action</th>
-                  <th colspan="3" class="side-head side-head-r" id="rightSideHeader">Right Folder</th>
-                </tr>
-                <tr class="col-header">
-                  <th class="col-l-name sortable" data-sort="name">Name <span class="sort-ind"></span></th>
-                  <th class="col-l-size num sortable" data-sort="leftSize">Size <span class="sort-ind"></span></th>
-                  <th class="col-l-date num sortable" data-sort="leftDate">Date <span class="sort-ind"></span></th>
-                  <th class="col-action sortable" data-sort="action" title="Select / Change sync action">&#8644; <span class="sort-ind"></span></th>
-                  <th class="col-r-name sortable" data-sort="name">Name <span class="sort-ind"></span></th>
-                  <th class="col-r-size num sortable" data-sort="rightSize">Size <span class="sort-ind"></span></th>
-                  <th class="col-r-date num sortable" data-sort="rightDate">Date <span class="sort-ind"></span></th>
-                </tr>
-              </thead>
-              <tbody id="fileGridBody">
-                <tr class="grid-empty-row">
-                  <td colspan="7">
-                    <div class="empty-state">
-                      <img src="/resources/icons/FreeFileSync.png" alt="">
-                      <div>Select left and right folders above, then press <strong>Compare (F5)</strong>.</div>
-                    </div>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
+          <div class="triple-header" id="fileGridHeader">
+            <div class="hdr-pane hdr-left">
+              <div class="hdr-cell hdr-path sortable" data-sort="name">Relative path <span class="sort-ind"></span></div>
+              <div class="hdr-cell hdr-date col-opt-date sortable" data-sort="leftDate" hidden>Date <span class="sort-ind"></span></div>
+              <div class="hdr-cell hdr-size sortable" data-sort="leftSize">Size <span class="sort-ind"></span></div>
+            </div>
+            <div class="triple-sash" aria-hidden="true"></div>
+            <div class="hdr-pane hdr-center">
+              <div class="hdr-cell hdr-c-chk" title="Include / Exclude"></div>
+              <div class="hdr-cell hdr-c-diff" id="hdrDiffMode" title="Difference (F11)">
+                <img src="/resources/icons/compare.png" alt="Difference">
+              </div>
+              <div class="hdr-cell hdr-c-act" id="hdrActionMode" title="Action (F11)">
+                <img src="/resources/icons/start_sync.png" alt="Action">
+              </div>
+            </div>
+            <div class="triple-sash" aria-hidden="true"></div>
+            <div class="hdr-pane hdr-right">
+              <div class="hdr-cell hdr-path sortable" data-sort="name">Relative path <span class="sort-ind"></span></div>
+              <div class="hdr-cell hdr-date col-opt-date sortable" data-sort="rightDate" hidden>Date <span class="sort-ind"></span></div>
+              <div class="hdr-cell hdr-size sortable" data-sort="rightSize">Size <span class="sort-ind"></span></div>
+            </div>
           </div>
 
-          <!-- Grid Summary Bar -->
-          <div class="grid-summary-bar" id="gridSummaryBar">
-            <div class="sum-side sum-left">
-              <span class="sum-chip" title="Left folders"><img src="/resources/icons/root_folder.png" alt=""><span id="sumLeftDirs">0</span></span>
-              <span class="sum-chip" title="Left files"><img src="/resources/icons/file_plus_16.png" alt=""><span id="sumLeftFiles">0</span></span>
-              <span class="sum-bytes" id="sumLeftBytes">0 B</span>
+          <div class="triple-body-wrap" id="fileGridScroll">
+            <!-- Persistent full-height vertical sash rails matching TripleSplitter::onPaintEvent -->
+            <div class="triple-rails" aria-hidden="true">
+              <div class="rail-spacer-l"></div>
+              <div class="triple-sash-rail"></div>
+              <div class="rail-center">
+                <div class="rail-c-chk"></div>
+                <div class="rail-c-diff"></div>
+                <div class="rail-c-act"></div>
+              </div>
+              <div class="triple-sash-rail"></div>
+              <div class="rail-spacer-r"></div>
             </div>
-            <div class="sum-center" id="sumCenterText">Ready</div>
-            <div class="sum-side sum-right">
-              <span class="sum-chip" title="Right folders"><img src="/resources/icons/root_folder.png" alt=""><span id="sumRightDirs">0</span></span>
-              <span class="sum-chip" title="Right files"><img src="/resources/icons/file_plus_16.png" alt=""><span id="sumRightFiles">0</span></span>
-              <span class="sum-bytes" id="sumRightBytes">0 B</span>
-            </div>
+            <div class="grid-rows-layer" id="fileGridBody" role="grid" aria-label="Comparison Results"></div>
           </div>
 
           <!-- Ctrl+F Find Bar -->
@@ -294,17 +301,17 @@
           </div>
         </section>
 
-        <!-- Bottom Footer: [Show log (F4)] | [Select view dynamic toggles] | [Static 7-col Statistics] -->
+        <!-- Bottom Footer: [Show log] | [Select view] | [Statistics: recessed 7 vertical icon-over-value columns] -->
         <footer class="footer-bar" id="panelFooter">
           <div class="footer-left">
             <button type="button" class="log-toggle-btn" id="btnToggleLog" title="Show log (F4)">
               <img src="/resources/icons/log_file.png" alt="">
-              <span>Log</span>
+              <span>Show log</span>
             </button>
           </div>
 
           <div class="footer-center" id="viewFilterBar">
-            <button type="button" class="vf-btn vf-mode" id="btnViewType" title="Switch view mode: Sync Actions / Comparison Results">
+            <button type="button" class="vf-btn vf-mode" id="btnViewType" title="Switch view mode: Action / Difference (F11)">
               <img src="/resources/icons/viewtype_sync_action.png" alt="">
             </button>
             <span class="vf-sep"></span>
@@ -312,15 +319,38 @@
             <button type="button" class="vf-arrow" id="btnViewFilterContext" title="View filter options" aria-haspopup="true">&#9662;</button>
           </div>
 
-          <!-- Static 7-column symmetric Statistics panel -->
-          <div class="footer-stats" id="statsPanel" aria-label="Synchronization Statistics">
-            <div class="stat-cell" title="Delete left"><img src="/resources/icons/so_delete_left_sicon.png" alt=""><span id="statDelL">0</span></div>
-            <div class="stat-cell" title="Update left"><img src="/resources/icons/so_update_left_sicon.png" alt=""><span id="statUpdL">0</span></div>
-            <div class="stat-cell" title="Create left"><img src="/resources/icons/so_create_left_sicon.png" alt=""><span id="statCreL">0</span></div>
-            <div class="stat-cell stat-data" title="Total data to transfer"><img src="/resources/icons/data.png" alt=""><span id="statData">0 B</span></div>
-            <div class="stat-cell" title="Create right"><img src="/resources/icons/so_create_right_sicon.png" alt=""><span id="statCreR">0</span></div>
-            <div class="stat-cell" title="Update right"><img src="/resources/icons/so_update_right_sicon.png" alt=""><span id="statUpdR">0</span></div>
-            <div class="stat-cell" title="Delete right"><img src="/resources/icons/so_delete_right_sicon.png" alt=""><span id="statDelR">0</span></div>
+          <div class="footer-stats-wrap">
+            <span class="stats-label">Statistics:</span>
+            <div class="footer-stats" id="statsPanel" aria-label="Synchronization Statistics">
+              <div class="stat-col is-zero" id="statCellDelL" title="Number of files and folders that will be deleted">
+                <img src="/resources/icons/so_delete_left_sicon.png" alt="">
+                <span id="statDelL">0</span>
+              </div>
+              <div class="stat-col is-zero" id="statCellUpdL" title="Number of files that will be updated">
+                <img src="/resources/icons/so_update_left_sicon.png" alt="">
+                <span id="statUpdL">0</span>
+              </div>
+              <div class="stat-col is-zero" id="statCellCreL" title="Number of files and folders that will be created">
+                <img src="/resources/icons/so_create_left_sicon.png" alt="">
+                <span id="statCreL">0</span>
+              </div>
+              <div class="stat-col is-zero" id="statCellData" title="Total bytes to copy">
+                <img src="/resources/icons/data.png" alt="">
+                <span id="statData">0 B</span>
+              </div>
+              <div class="stat-col is-zero" id="statCellCreR" title="Number of files and folders that will be created">
+                <img src="/resources/icons/so_create_right_sicon.png" alt="">
+                <span id="statCreR">0</span>
+              </div>
+              <div class="stat-col is-zero" id="statCellUpdR" title="Number of files that will be updated">
+                <img src="/resources/icons/so_update_right_sicon.png" alt="">
+                <span id="statUpdR">0</span>
+              </div>
+              <div class="stat-col is-zero" id="statCellDelR" title="Number of files and folders that will be deleted">
+                <img src="/resources/icons/so_delete_right_sicon.png" alt="">
+                <span id="statDelR">0</span>
+              </div>
+            </div>
           </div>
         </footer>
       </main>
