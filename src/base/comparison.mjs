@@ -10,7 +10,7 @@ import { hashPairKey, normalizeSlashes, parseIsoTimeMs, safeJsonParse } from '..
 import { isCloudSpec } from '../afs/abstract.mjs';
 import { rcloneBisync, rcloneLsJson, splitExtraArgs } from '../afs/rclone.mjs';
 import { CompareVariant, SymLinkHandling } from '../config.mjs';
-import { buildRcloneFilterArgs, combineFilters, createFilterMatcher } from './path_filter.mjs';
+import { buildRcloneFilterArgs, combineFilters, createFilterMatcher, withHardExcludes } from './path_filter.mjs';
 import { determineRowAction, getSyncVariant, computeComparisonStats } from './algorithm.mjs';
 import { statusHandler } from '../status_handler.mjs';
 
@@ -312,12 +312,12 @@ export function parseBisyncDryRunOutput(outputText) {
 }
 
 export async function runBisyncDryRun(leftSpec, rightSpec, mainCfg = {}) {
-  const filterArgs = buildRcloneFilterArgs(mainCfg.globalFilter || {});
+  const filterArgs = buildRcloneFilterArgs(withHardExcludes(mainCfg.globalFilter || {}));
   const res = await rcloneBisync(leftSpec, rightSpec, {
     dryRun: true,
     filterArgs,
-    transfers: mainCfg.rcloneTransfers || 4,
-    checkers: mainCfg.rcloneCheckers || 8,
+    transfers: mainCfg.rcloneTransfers || 1,
+    checkers: mainCfg.rcloneCheckers || 1,
     modifyWindowSec: mainCfg.rcloneModifyWindowSec ?? 1,
     maxDeletePercent: mainCfg.rcloneMaxDeleteMode === 'percent' ? mainCfg.rcloneMaxDelete : 50,
   });
@@ -358,7 +358,7 @@ export async function compareAllPairs(mainCfg, globalCfg = {}) {
       const rightSpec = pair.folderPathPhraseRight.trim();
       const cmpCfg = pair.localCmpCfg || mainCfg.cmpCfg || {};
       const syncCfg = pair.localSyncCfg || mainCfg.syncCfg || {};
-      const mergedFilter = combineFilters(mainCfg.globalFilter, pair.localFilter);
+      const mergedFilter = withHardExcludes(combineFilters(mainCfg.globalFilter, pair.localFilter));
       const matcher = createFilterMatcher(mergedFilter);
       const compareVar = cmpCfg.compareVar || CompareVariant.timeSize;
       const baseline = loadBaseline(leftSpec, rightSpec);

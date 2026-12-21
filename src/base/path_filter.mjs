@@ -10,6 +10,21 @@ import {
 } from '../base_tools.mjs';
 import { UnitSize, UnitTime } from '../config.mjs';
 
+// Hard-excluded FreeFileSync internal files (comparison.cpp:39-41, db_file.h:15, dir_lock.h:25, synchronization.cpp:923)
+export const HARD_EXCLUDED_PATTERNS = Object.freeze(['*.ffs_db', '*.ffs_lock', '*.ffs_tmp']);
+
+/**
+ * Append mandatory FreeFileSync internal file exclusions regardless of user F7 filter rules.
+ */
+export function withHardExcludes(filterCfg = {}) {
+  const existing = splitFilterLines(filterCfg.excludeFilter || '');
+  const merged = Array.from(new Set([...existing, ...HARD_EXCLUDED_PATTERNS]));
+  return {
+    ...filterCfg,
+    excludeFilter: merged.join('\n'),
+  };
+}
+
 /**
  * Resolve FreeFileSync UnitTime / UnitSize into absolute timestamps and byte limits.
  * Mirrors resolveUnits() from FreeFileSync/Source/base/structures.cpp.
@@ -171,13 +186,20 @@ export function buildRcloneFilterArgs(filterCfg = {}) {
 
 function toRclonePattern(ffsPattern) {
   let p = normalizeSlashes(ffsPattern).trim();
-  if (p.endsWith('/')) {
-    p = `${p}**`;
+  if (!p) return '';
+
+  const anchored = p.startsWith('/');
+  const isDir = p.endsWith('/');
+  if (anchored) p = p.slice(1);
+  if (isDir) p = p.slice(0, -1);
+
+  // Match FreeFileSync path_filter.cpp:87-88: unanchored leading "*/" matches both root and nested depths.
+  // In rclone, omitting leading "/" matches both root and nested paths (e.g., ".Trash-*/**", "thumbs.db").
+  if (!anchored && p.startsWith('*/')) {
+    p = p.slice(2);
   }
-  if (p.startsWith('/')) {
-    return p;
-  }
-  // rclone matches unanchored globs anywhere when prefixed with **/
-  if (p.startsWith('**/')) return p;
-  return p.includes('/') ? `/${p}` : p;
+  if (!p) return '';
+
+  const tail = isDir ? '/**' : '';
+  return anchored ? `/${p}${tail}` : `${p}${tail}`;
 }

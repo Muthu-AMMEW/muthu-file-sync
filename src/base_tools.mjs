@@ -96,6 +96,12 @@ export function compileFilterPattern(rawPattern) {
   const anchored = pat.startsWith('/');
   if (anchored) pat = pat.slice(1);
 
+  // Match FreeFileSync path_filter.cpp:87-88: unanchored leading "*/" matches BOTH root and nested paths
+  if (!anchored && pat.startsWith('*/')) {
+    pat = pat.slice(2);
+  }
+  if (!pat) return null;
+
   // Convert glob tokens to regex
   let re = '';
   for (let i = 0; i < pat.length; i++) {

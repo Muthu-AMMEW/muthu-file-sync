@@ -28,7 +28,17 @@ const EMPTY_FILTER = Object.freeze({
 
 const FACTORY_DEFAULT_FILTER = Object.freeze({
   includeFilter: '*',
-  excludeFilter: '*/.Trash-*/\n*/.recycle/',
+  excludeFilter: [
+    '\\System Volume Information\\',
+    '\\$Recycle.Bin\\',
+    '\\RECYCLE?\\',
+    '\\Recovery\\',
+    '*\\thumbs.db',
+    '*/.Trash-*/',
+    '*/.recycle/',
+    '*.ffs_gui',
+    '*.ffs_batch',
+  ].join('\n'),
   timeSpan: 0,
   unitTimeSpan: 'none',
   sizeMin: 0,
@@ -1488,7 +1498,7 @@ export function openSyncConfigDialog({
         const res = await openCloudSetupDialog({
           initialSpec: isCloudSpec(inputEl.value) ? inputEl.value : '',
           title: 'Access Online Storage',
-          parallelOps: draft.rcloneTransfers || 4,
+          parallelOps: draft.rcloneTransfers || 1,
         });
         if (res?.spec) inputEl.value = res.spec;
         return;

@@ -1377,7 +1377,7 @@ class MainDialog {
     const res = await openCloudSetupDialog({
       initialSpec: currentVal || '',
       title: `Access Online Storage — Pair #${pairIdx + 1} (${side === 'left' ? 'Left' : 'Right'})`,
-      parallelOps: this.mainCfg?.rcloneTransfers ?? 4,
+      parallelOps: this.mainCfg?.rcloneTransfers ?? 1,
     });
     if (!res) return;
 

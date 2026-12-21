@@ -13,8 +13,8 @@ export function openRcloneSettingsDialog(mainCfg, { onSave } = {}) {
     rcloneMaxDeleteMode: mainCfg?.rcloneMaxDeleteMode || 'count',
     rcloneMaxDelete: mainCfg?.rcloneMaxDelete ?? 50,
     rcloneModifyWindowSec: mainCfg?.rcloneModifyWindowSec ?? 1,
-    rcloneTransfers: mainCfg?.rcloneTransfers ?? 4,
-    rcloneCheckers: mainCfg?.rcloneCheckers ?? 8,
+    rcloneTransfers: mainCfg?.rcloneTransfers ?? 1,
+    rcloneCheckers: mainCfg?.rcloneCheckers ?? 1,
     rcloneExtraArgs: mainCfg?.rcloneExtraArgs || '',
   };
 
@@ -80,8 +80,8 @@ export function openRcloneSettingsDialog(mainCfg, { onSave } = {}) {
             rcloneMaxDeleteMode: modeEl.value,
             rcloneMaxDelete: clamp(limitEl.value, 0, 1000000, 50),
             rcloneModifyWindowSec: clamp(node.querySelector('#rcModWin').value, 0, 86400, 1),
-            rcloneTransfers: clamp(node.querySelector('#rcTransfers').value, 1, 32, 4),
-            rcloneCheckers: clamp(node.querySelector('#rcCheckers').value, 1, 32, 8),
+            rcloneTransfers: clamp(node.querySelector('#rcTransfers').value, 1, 32, 1),
+            rcloneCheckers: clamp(node.querySelector('#rcCheckers').value, 1, 32, 1),
             rcloneExtraArgs: node.querySelector('#rcExtraArgs').value.trim(),
           };
           try {

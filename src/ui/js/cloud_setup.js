@@ -294,7 +294,7 @@ export async function openCloudFolderPicker({ spec = '', title = 'Select Cloud F
 export async function openCloudSetupDialog({
   initialSpec = '',
   title = 'Access Online Storage',
-  parallelOps = 4,
+  parallelOps = 1,
 } = {}) {
   const initParts = parseSpecParts(initialSpec);
 

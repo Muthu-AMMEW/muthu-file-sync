@@ -162,11 +162,23 @@ export function createDefaultFilterConfig() {
   };
 }
 
+export const DEFAULT_GLOBAL_EXCLUDES = [
+  '\\System Volume Information\\',
+  '\\$Recycle.Bin\\',
+  '\\RECYCLE?\\',
+  '\\Recovery\\',
+  '*\\thumbs.db',
+  '*/.Trash-*/',
+  '*/.recycle/',
+  '*.ffs_gui',
+  '*.ffs_batch',
+].join('\n');
+
 export function createDefaultGlobalFilterConfig() {
   return {
     ...createDefaultFilterConfig(),
-    // Clean upstream FreeFileSync default excludes from config.h
-    excludeFilter: '*/.Trash-*/\n*/.recycle/',
+    // Editable upstream FreeFileSync default excludes from config.h + FFS config file protection
+    excludeFilter: DEFAULT_GLOBAL_EXCLUDES,
   };
 }
 
@@ -200,8 +212,8 @@ export function createDefaultMainConfig() {
     rcloneMaxDelete: 50,      // Delete safety lock (% or count threshold)
     rcloneMaxDeleteMode: 'count', // 'count' | 'percent' | 'off'
     rcloneModifyWindowSec: 1, // rclone --modify-window
-    rcloneTransfers: 4,       // default parallel transfers (1..32)
-    rcloneCheckers: 8,        // default parallel checkers (1..32)
+    rcloneTransfers: 1,       // safe default parallel transfers (1..32, matching FFS default = 1)
+    rcloneCheckers: 1,        // safe default parallel checkers (1..32, matching FFS default = 1)
     rcloneExtraArgs: '',
   };
 }
@@ -259,8 +271,8 @@ export function createDefaultGlobalConfig() {
     logfilesMaxAgeDays: 30,
     logFormat: LogFileFormat.html,
     soundFileCompareFinished: '',
-    soundFileSyncFinished: '',
-    soundFileAlertPending: '',
+    soundFileSyncFinished: 'bell.wav',
+    soundFileAlertPending: 'remind.wav',
     confirmDlgs: {
       confirmSaveConfig: true,
       confirmSyncStart: true,
@@ -363,8 +375,8 @@ export function sanitizeMainConfig(cfg) {
   const merged = deepMerge(createDefaultMainConfig(), cfg || {});
   merged.autoRetryCount = clampInt(merged.autoRetryCount, 0, 100, 0);
   merged.autoRetryDelaySec = clampInt(merged.autoRetryDelaySec, 0, 3600, 5);
-  merged.rcloneTransfers = clampInt(merged.rcloneTransfers, 1, 32, 4);
-  merged.rcloneCheckers = clampInt(merged.rcloneCheckers, 1, 32, 8);
+  merged.rcloneTransfers = clampInt(merged.rcloneTransfers, 1, 32, 1);
+  merged.rcloneCheckers = clampInt(merged.rcloneCheckers, 1, 32, 1);
   merged.rcloneMaxDelete = clampInt(merged.rcloneMaxDelete, 0, 1000000, 50);
   merged.rcloneModifyWindowSec = clampInt(merged.rcloneModifyWindowSec, 0, 86400, 1);
 

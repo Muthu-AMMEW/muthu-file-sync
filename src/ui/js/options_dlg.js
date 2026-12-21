@@ -24,16 +24,22 @@ const HIDDEN_DIALOG_DEFS = [
   { group: 'warnDlgs', key: 'warnVersioningFolderPartOfSync', label: 'Warn if versioning folder is inside sync pair' },
 ];
 
-function getDefaultExternalApps(isWindows) {
+function getDefaultExternalApps({ isWindows = false, isTermux = false } = {}) {
   if (isWindows) {
     return [
       { description: 'Show in Explorer', cmdLine: 'explorer.exe /select, "%local_path%"' },
       { description: 'Open with default application', cmdLine: '"%local_path%"' },
     ];
   }
+  if (isTermux) {
+    return [
+      { description: 'Show in file manager', cmdLine: 'termux-open "$(dirname "%local_path%")"' },
+      { description: 'Open with default application', cmdLine: 'termux-open "%local_path%"' },
+    ];
+  }
   return [
-    { description: 'Show in file manager', cmdLine: 'xdg-open "$(dirname %local_path%)"' },
-    { description: 'Open with default application', cmdLine: 'xdg-open %local_path%' },
+    { description: 'Show in file manager', cmdLine: 'xdg-open "$(dirname "%local_path%")"' },
+    { description: 'Open with default application', cmdLine: 'xdg-open "%local_path%"' },
   ];
 }
 
@@ -58,7 +64,7 @@ export async function openOptionsDialog({ globalCfg, platform = {}, onApply } = 
 
   let extApps = Array.isArray(draft.externalApps) && draft.externalApps.length
     ? draft.externalApps.map((a) => ({ description: a.description || '', cmdLine: a.cmdLine || '' }))
-    : getDefaultExternalApps(isWindows);
+    : getDefaultExternalApps(platform);
 
   // Track which collapsible area is expanded ('none' | 'hidden' | 'context') — mutually exclusive per expandConfigArea()
   let expandedArea = 'none';
@@ -331,9 +337,9 @@ export async function openOptionsDialog({ globalCfg, platform = {}, onApply } = 
       const htmlRadio = node.querySelector('input[name="optLogFmt"][value="html"]');
       if (htmlRadio) htmlRadio.checked = true;
       sndCmp.value = '';
-      sndSync.value = '';
-      sndAlert.value = '';
-      extApps = getDefaultExternalApps(isWindows);
+      sndSync.value = 'bell.wav';
+      sndAlert.value = 'remind.wav';
+      extApps = getDefaultExternalApps(platform);
       selectedExtRow = -1;
       renderExtApps();
       updateGui();

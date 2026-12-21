@@ -27,7 +27,7 @@ import { statusHandler } from '../status_handler.mjs';
 import { saveLogFile } from '../log_file.mjs';
 import { SyncOperation, getSyncVariant } from './algorithm.mjs';
 import { loadBaseline, saveBaseline } from './comparison.mjs';
-import { buildRcloneFilterArgs, combineFilters } from './path_filter.mjs';
+import { buildRcloneFilterArgs, combineFilters, withHardExcludes } from './path_filter.mjs';
 import { ensureVersioningFolder, moveFileToVersioning, pruneVersioningFolder } from './versioning.mjs';
 import { sendEmail } from './smtp_client.mjs';
 
@@ -229,7 +229,7 @@ function hasDeletedAncestor(deletedDirs, pairIndex, side, relPath) {
 }
 
 function resolveFileConcurrency(mainCfg, pairs) {
-  const base = clampInt(mainCfg.rcloneTransfers ?? 4, 1, 32, 4);
+  const base = clampInt(mainCfg.rcloneTransfers ?? 1, 1, 32, 1);
   const devMap = mainCfg.deviceParallelOps && typeof mainCfg.deviceParallelOps === 'object'
     ? mainCfg.deviceParallelOps
     : {};
@@ -241,7 +241,7 @@ function resolveFileConcurrency(mainCfg, pairs) {
       if (val > maxDev) maxDev = val;
     }
   }
-  return clampInt(maxDev > 0 ? Math.max(base, maxDev) : base, 1, 32, 4);
+  return clampInt(maxDev > 0 ? Math.max(base, maxDev) : base, 1, 32, 1);
 }
 
 /**
@@ -644,10 +644,10 @@ export async function runNativeRcloneSync({
       const rightSpec = pair.folderPathPhraseRight.trim();
       const syncCfg = pair.localSyncCfg || mainCfg.syncCfg || {};
       const variant = resync ? 'twoWay' : getSyncVariant(syncCfg.directionCfg);
-      const filterArgs = buildRcloneFilterArgs(combineFilters(mainCfg.globalFilter, pair.localFilter));
+      const filterArgs = buildRcloneFilterArgs(withHardExcludes(combineFilters(mainCfg.globalFilter, pair.localFilter)));
       const extraArgs = splitExtraArgs(mainCfg.rcloneExtraArgs);
-      const transfers = mainCfg.rcloneTransfers || 4;
-      const checkers = mainCfg.rcloneCheckers || 8;
+      const transfers = mainCfg.rcloneTransfers || 1;
+      const checkers = mainCfg.rcloneCheckers || 1;
       const modifyWindowSec = mainCfg.rcloneModifyWindowSec ?? 1;
 
       log('info', `Running rclone (${variant}${resync ? ' --resync' : ''}${dryRun ? ' --dry-run' : ''}): ${leftSpec} <-> ${rightSpec}`);
