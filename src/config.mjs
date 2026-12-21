@@ -5,7 +5,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { GLOBAL_CONFIG_PATH, IS_WINDOWS, PROFILES_DIR, ensureDirSync, getLogFolderDefaultPath } from './mfs_paths.mjs';
+import { GLOBAL_CONFIG_PATH, IS_TERMUX, IS_WINDOWS, PROFILES_DIR, ensureDirSync, getLogFolderDefaultPath } from './mfs_paths.mjs';
 import { FAT_FILE_TIME_PRECISION_SEC, clampInt, safeJsonParse, sanitizeFileName } from './base_tools.mjs';
 import { BASE_FFS_VERSION } from './version.mjs';
 
@@ -230,9 +230,15 @@ export function getDefaultExternalApps() {
       { description: 'Open with default application', cmdLine: '"%local_path%"' },
     ];
   }
+  if (IS_TERMUX) {
+    return [
+      { description: 'Show in file manager', cmdLine: 'termux-open "$(dirname "%local_path%")"' },
+      { description: 'Open with default application', cmdLine: 'termux-open "%local_path%"' },
+    ];
+  }
   return [
-    { description: 'Show in file manager', cmdLine: 'xdg-open "$(dirname %local_path%)"' },
-    { description: 'Open with default application', cmdLine: 'xdg-open %local_path%' },
+    { description: 'Show in file manager', cmdLine: 'xdg-open "$(dirname "%local_path%")"' },
+    { description: 'Open with default application', cmdLine: 'xdg-open "%local_path%"' },
   ];
 }
 

@@ -11,7 +11,6 @@ import { URL, fileURLToPath } from 'node:url';
 
 import { APP_DISPLAY_NAME, APP_NAME, BASE_FFS_VERSION, getVersionInfo } from './version.mjs';
 import { isCloudSpec } from './afs/abstract.mjs';
-import { expandPathMacros } from './base_tools.mjs';
 import {
   LOGS_DIR,
   UI_DIR,
@@ -132,6 +131,8 @@ function isPlainObject(val) {
   return Boolean(val) && typeof val === 'object' && !Array.isArray(val);
 }
 
+const REPLACE_WHOLE_KEYS = new Set(['deviceParallelOps']);
+
 function deepMergeConfig(target, source) {
   if (!isPlainObject(source)) return source !== undefined ? source : target;
   const out = isPlainObject(target) ? { ...target } : {};
@@ -139,6 +140,8 @@ function deepMergeConfig(target, source) {
     if (val === undefined) continue;
     if (Array.isArray(val)) {
       out[key] = val.slice();
+    } else if (REPLACE_WHOLE_KEYS.has(key) && isPlainObject(val)) {
+      out[key] = deepMergeConfig({}, val);
     } else if (isPlainObject(val) && isPlainObject(out[key])) {
       out[key] = deepMergeConfig(out[key], val);
     } else if (isPlainObject(val)) {
@@ -148,6 +151,83 @@ function deepMergeConfig(target, source) {
     }
   }
   return out;
+}
+
+function escapeMacroForShell(value, quoteCtx, isWin, envKey, envMap) {
+  const raw = String(value ?? '').replace(/[\0\r\n]/g, '');
+  if (isWin) {
+    // Windows cmd.exe: pass value via env var so %VAR% / & / | / ; / $ / ` are never re-parsed or expanded
+    envMap[envKey] = raw.replace(/"/g, '');
+    if (quoteCtx === 'double') return `%${envKey}%`;
+    if (quoteCtx === 'single') return `%${envKey}%`;
+    return `"%${envKey}%"`;
+  }
+  // POSIX sh: escape metacharacters inside double quotes, single-quote escape otherwise
+  if (quoteCtx === 'double') {
+    return raw.replace(/([\\"$`])/g, '\\$1');
+  }
+  if (quoteCtx === 'single') {
+    return raw.replace(/'/g, "'\\''");
+  }
+  return `'${raw.replace(/'/g, "'\\''")}'`;
+}
+
+function expandExternalAppCommand(cmdTemplate, macros, isWin = process.platform === 'win32') {
+  const stack = [];
+  const envMap = {};
+  let out = '';
+  let i = 0;
+
+  while (i < cmdTemplate.length) {
+    const top = stack[stack.length - 1] || 'none';
+
+    // Handle backslash escape inside POSIX double quotes
+    if (!isWin && top === 'double' && cmdTemplate[i] === '\\' && i + 1 < cmdTemplate.length) {
+      out += cmdTemplate[i] + cmdTemplate[i + 1];
+      i += 2;
+      continue;
+    }
+
+    // Track nested $(...) subshells inside POSIX double quotes
+    if (!isWin && top === 'double' && cmdTemplate[i] === '$' && cmdTemplate[i + 1] === '(') {
+      stack.push('subshell');
+      out += '$(';
+      i += 2;
+      continue;
+    }
+    if (!isWin && top === 'subshell' && cmdTemplate[i] === ')') {
+      stack.pop();
+      out += ')';
+      i += 1;
+      continue;
+    }
+
+    // Match path macro substitution %item_path%, %local_path%, %item_name%, %parent_path%
+    if (cmdTemplate[i] === '%') {
+      const m = cmdTemplate.slice(i).match(/^%(item_path|local_path|item_name|parent_path)%/i);
+      if (m) {
+        const key = m[1].toLowerCase();
+        const quoteCtx = top === 'double' ? 'double' : top === 'single' ? 'single' : 'none';
+        const envKey = `MFS_EXT_${key.toUpperCase()}`;
+        out += escapeMacroForShell(macros[key], quoteCtx, isWin, envKey, envMap);
+        i += m[0].length;
+        continue;
+      }
+    }
+
+    const ch = cmdTemplate[i];
+    if (ch === '"' && top !== 'single') {
+      if (top === 'double') stack.pop();
+      else stack.push('double');
+    } else if (ch === "'" && top !== 'double') {
+      if (top === 'single') stack.pop();
+      else stack.push('single');
+    }
+    out += ch;
+    i += 1;
+  }
+
+  return { cmdLine: out, env: envMap };
 }
 
 function readJsonBody(req, limitBytes = 20 * 1024 * 1024) {
@@ -530,13 +610,13 @@ async function handleApi(req, res, urlObj) {
             ? `${normCloud.slice(0, colonIdx + 1)}${path.posix.dirname(normCloud.slice(colonIdx + 1))}`
             : normCloud.slice(0, colonIdx + 1))
         : path.dirname(itemPath);
-      const cmdLine = expandPathMacros(cmdTemplate, {
+      const { cmdLine, env: macroEnv } = expandExternalAppCommand(cmdTemplate, {
         item_path: itemPath,
         local_path: isCloud ? itemPath : path.resolve(itemPath),
         item_name: itemName,
         parent_path: parentPath,
       });
-      const child = exec(cmdLine, { windowsHide: false });
+      const child = exec(cmdLine, { env: { ...process.env, ...macroEnv }, windowsHide: false });
       child.on('error', () => {});
       child.unref();
       return sendJson(res, 200, { ok: true, description: app.description || cmdTemplate, cmdLine });
