@@ -1,0 +1,551 @@
+// MuthuFileSync — Full Synchronization Engine
+// Mirrors FreeFileSync/Source/base/synchronization.cpp
+// - Targeted per-file sync (uses comparison rows, versioning & OS Recycle Bin)
+// - Native rclone mode (bisync / sync / copy + First Sync --resync baseline)
+// - Delete safety lock, auto-retry, post-sync command, log saving & SMTP email notification
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { exec } from 'node:child_process';
+import { isCloudSpec, joinSpec } from '../afs/abstract.mjs';
+import { moveToRecycleBin } from '../afs/native.mjs';
+import {
+  rcloneBisync,
+  rcloneCopy,
+  rcloneCopyTo,
+  rcloneDeleteFile,
+  rcloneMkdir,
+  rcloneRmdir,
+  rcloneSync,
+  splitExtraArgs,
+} from '../afs/rclone.mjs';
+import { DeletionVariant, PostSyncCondition, ResultsNotification, VersioningStyle } from '../config.mjs';
+import { getSyncResultLabel, TaskResult } from '../return_codes.mjs';
+import { statusHandler } from '../status_handler.mjs';
+import { saveLogFile } from '../log_file.mjs';
+import { SyncOperation, getSyncVariant } from './algorithm.mjs';
+import { saveBaseline } from './comparison.mjs';
+import { buildRcloneFilterArgs, combineFilters } from './path_filter.mjs';
+import { ensureVersioningFolder, moveFileToVersioning, pruneVersioningFolder } from './versioning.mjs';
+import { sendEmail } from './smtp_client.mjs';
+
+function shouldSendEmail(condition, result) {
+  if (condition === ResultsNotification.always) return true;
+  if (condition === ResultsNotification.errorWarning) {
+    return result === TaskResult.warning || result === TaskResult.error;
+  }
+  if (condition === ResultsNotification.errorOnly) {
+    return result === TaskResult.error;
+  }
+  return false;
+}
+
+function shouldRunPostSyncCommand(condition, result) {
+  if (condition === PostSyncCondition.completion) return true;
+  if (condition === PostSyncCondition.errors) return result === TaskResult.error || result === TaskResult.warning;
+  if (condition === PostSyncCondition.success) return result === TaskResult.success;
+  return false;
+}
+
+function runPostSyncCommand(cmdLine) {
+  return new Promise((resolve) => {
+    const child = exec(cmdLine, { windowsHide: true, timeout: 120000 }, (err, stdout, stderr) => {
+      resolve({
+        ok: !err,
+        code: err ? (err.code ?? 1) : 0,
+        stdout: String(stdout || '').trim(),
+        stderr: String(stderr || '').trim(),
+      });
+    });
+    statusHandler.registerChild(child);
+    child.on('close', () => statusHandler.unregisterChild(child));
+  });
+}
+
+async function copyFileAny(srcSpec, dstSpec) {
+  const srcCloud = isCloudSpec(srcSpec);
+  const dstCloud = isCloudSpec(dstSpec);
+
+  if (srcCloud || dstCloud) {
+    await rcloneCopyTo(srcSpec, dstSpec);
+    return;
+  }
+
+  fs.mkdirSync(path.dirname(dstSpec), { recursive: true });
+  fs.copyFileSync(srcSpec, dstSpec);
+}
+
+async function deleteItemAny(targetSpec, relPath, isDir, syncCfg, syncTimestamp) {
+  const deletion = syncCfg.deletionVariant || DeletionVariant.recycler;
+  const isCloud = isCloudSpec(targetSpec);
+
+  if (deletion === DeletionVariant.versioning && syncCfg.versioningFolderPhrase) {
+    if (!isDir) {
+      await moveFileToVersioning({
+        sourceSpec: targetSpec,
+        relPath,
+        versioningFolderPhrase: syncCfg.versioningFolderPhrase,
+        style: syncCfg.versioningStyle || VersioningStyle.replace,
+        syncTimestamp,
+      });
+      return;
+    }
+  }
+
+  if (deletion === DeletionVariant.recycler && !isCloud) {
+    await moveToRecycleBin(targetSpec);
+    return;
+  }
+
+  // Permanent deletion (or cloud delete when recycler is selected)
+  if (isCloud) {
+    if (isDir) await rcloneRmdir(targetSpec, { purge: true });
+    else await rcloneDeleteFile(targetSpec);
+  } else {
+    if (fs.existsSync(targetSpec)) {
+      fs.rmSync(targetSpec, { recursive: true, force: true });
+    }
+  }
+}
+
+async function backupBeforeOverwrite(targetSpec, relPath, syncCfg, syncTimestamp) {
+  if (syncCfg.deletionVariant !== DeletionVariant.versioning || !syncCfg.versioningFolderPhrase) return;
+  const exists = isCloudSpec(targetSpec) ? true : fs.existsSync(targetSpec);
+  if (!exists) return;
+  await moveFileToVersioning({
+    sourceSpec: targetSpec,
+    relPath,
+    versioningFolderPhrase: syncCfg.versioningFolderPhrase,
+    style: syncCfg.versioningStyle || VersioningStyle.replace,
+    syncTimestamp,
+  }).catch((err) => {
+    statusHandler.log('warning', `Versioning backup skipped for "${relPath}": ${err.message}`);
+  });
+}
+
+function checkDeleteSafetyLock(selectedRows, totalRows, mainCfg) {
+  const mode = mainCfg.rcloneMaxDeleteMode || 'count';
+  const limit = Number(mainCfg.rcloneMaxDelete) || 0;
+  if (mode === 'off' || limit <= 0) return { ok: true };
+
+  const deleteCount = selectedRows.filter(
+    (r) => !r.isDir && (r.action === SyncOperation.DELETE_LEFT || r.action === SyncOperation.DELETE_RIGHT)
+  ).length;
+
+  if (deleteCount === 0) return { ok: true, deleteCount: 0 };
+
+  if (mode === 'percent') {
+    const base = Math.max(1, totalRows);
+    const pct = (deleteCount / base) * 100;
+    if (pct > limit) {
+      return {
+        ok: false,
+        deleteCount,
+        reason: `Delete safety lock triggered: ${deleteCount} file(s) (${pct.toFixed(1)}%) exceeds threshold of ${limit}%.`,
+      };
+    }
+  } else if (deleteCount > limit) {
+    return {
+      ok: false,
+      deleteCount,
+      reason: `Delete safety lock triggered: ${deleteCount} file(s) exceeds maximum threshold of ${limit}.`,
+    };
+  }
+  return { ok: true, deleteCount };
+}
+
+/**
+ * Synchronize using explicit compared rows (supports per-row overrides, versioning, Recycle Bin).
+ */
+export async function syncFromComparisonRows({
+  mainCfg,
+  globalCfg = {},
+  rows = [],
+  jobName = 'MuthuFileSync',
+  ignoreSafetyLock = false,
+}) {
+  const startedAt = Date.now();
+  const syncTimestamp = new Date(startedAt);
+  const pairs = [mainCfg.firstPair, ...(mainCfg.additionalPairs || [])]
+    .filter((p) => p && p.folderPathPhraseLeft && p.folderPathPhraseRight);
+
+  const selectedRows = rows.filter(
+    (r) => r.selected && !r.excluded &&
+      r.action !== SyncOperation.EQUAL &&
+      r.action !== SyncOperation.DO_NOTHING &&
+      r.action !== SyncOperation.UNRESOLVED_CONFLICT
+  );
+
+  if (!ignoreSafetyLock) {
+    const safety = checkDeleteSafetyLock(selectedRows, rows.length, mainCfg);
+    if (!safety.ok) {
+      throw new Error(safety.reason);
+    }
+  }
+
+  statusHandler.start('syncing', jobName);
+  const entries = [];
+  const log = (level, text) => {
+    entries.push({ time: new Date().toISOString(), level, text });
+    statusHandler.log(level, text);
+  };
+
+  log('info', `Starting synchronization (${selectedRows.length} planned operation(s))...`);
+
+  const bytesTotal = selectedRows.reduce((acc, r) => {
+    if (r.action === SyncOperation.CREATE_RIGHT || r.action === SyncOperation.OVERWRITE_RIGHT) return acc + (r.left?.size || 0);
+    if (r.action === SyncOperation.CREATE_LEFT || r.action === SyncOperation.OVERWRITE_LEFT) return acc + (r.right?.size || 0);
+    return acc;
+  }, 0);
+
+  let itemsProcessed = 0;
+  let bytesProcessed = 0;
+  let errorCount = 0;
+  let warnCount = 0;
+  const maxRetries = Math.max(0, Number(mainCfg.autoRetryCount) || 0);
+  const retryDelayMs = Math.max(0, Number(mainCfg.autoRetryDelaySec) || 5) * 1000;
+
+  statusHandler.update({
+    itemsTotal: selectedRows.length,
+    bytesTotal,
+    itemsProcessed: 0,
+    bytesProcessed: 0,
+  });
+
+  // Pre-create versioning folders if needed
+  const touchedVersioningFolders = new Map();
+  for (const p of pairs) {
+    const sc = p.localSyncCfg || mainCfg.syncCfg || {};
+    if (sc.deletionVariant === DeletionVariant.versioning && sc.versioningFolderPhrase) {
+      if (!touchedVersioningFolders.has(sc.versioningFolderPhrase)) {
+        touchedVersioningFolders.set(sc.versioningFolderPhrase, sc);
+        await ensureVersioningFolder(sc.versioningFolderPhrase).catch(() => {});
+      }
+    }
+  }
+
+  try {
+    for (const row of selectedRows) {
+      if (statusHandler.isCancelled()) break;
+      const pair = pairs[row.pairIndex];
+      if (!pair) continue;
+
+      const leftSpec = pair.folderPathPhraseLeft.trim();
+      const rightSpec = pair.folderPathPhraseRight.trim();
+      const syncCfg = pair.localSyncCfg || mainCfg.syncCfg || {};
+      const lTarget = joinSpec(leftSpec, row.relPath);
+      const rTarget = joinSpec(rightSpec, row.relPath);
+
+      statusHandler.update({
+        currentItem: row.relPath,
+        statusText: `${row.action.replace('SO_', '').replace(/_/g, ' ')}: ${row.relPath}`,
+      });
+
+      let attempt = 0;
+      let ok = false;
+      while (!ok && !statusHandler.isCancelled()) {
+        try {
+          if (row.action === SyncOperation.CREATE_RIGHT) {
+            if (row.isDir) {
+              if (isCloudSpec(rTarget)) await rcloneMkdir(rTarget);
+              else fs.mkdirSync(rTarget, { recursive: true });
+            } else {
+              await copyFileAny(lTarget, rTarget);
+            }
+            log('success', `Created right: ${row.relPath}`);
+          } else if (row.action === SyncOperation.CREATE_LEFT) {
+            if (row.isDir) {
+              if (isCloudSpec(lTarget)) await rcloneMkdir(lTarget);
+              else fs.mkdirSync(lTarget, { recursive: true });
+            } else {
+              await copyFileAny(rTarget, lTarget);
+            }
+            log('success', `Created left: ${row.relPath}`);
+          } else if (row.action === SyncOperation.OVERWRITE_RIGHT) {
+            await backupBeforeOverwrite(rTarget, row.relPath, syncCfg, syncTimestamp);
+            await copyFileAny(lTarget, rTarget);
+            log('success', `Updated right: ${row.relPath}`);
+          } else if (row.action === SyncOperation.OVERWRITE_LEFT) {
+            await backupBeforeOverwrite(lTarget, row.relPath, syncCfg, syncTimestamp);
+            await copyFileAny(rTarget, lTarget);
+            log('success', `Updated left: ${row.relPath}`);
+          } else if (row.action === SyncOperation.DELETE_RIGHT) {
+            await deleteItemAny(rTarget, row.relPath, row.isDir, syncCfg, syncTimestamp);
+            log('info', `Deleted right: ${row.relPath}`);
+          } else if (row.action === SyncOperation.DELETE_LEFT) {
+            await deleteItemAny(lTarget, row.relPath, row.isDir, syncCfg, syncTimestamp);
+            log('info', `Deleted left: ${row.relPath}`);
+          }
+          ok = true;
+        } catch (err) {
+          attempt++;
+          if (attempt <= maxRetries && !statusHandler.isCancelled()) {
+            log('warning', `Retry ${attempt}/${maxRetries} for "${row.relPath}": ${err.message}`);
+            await new Promise((r) => setTimeout(r, retryDelayMs));
+          } else {
+            errorCount++;
+            log('error', `Failed "${row.relPath}" (${row.action}): ${err.message}`);
+            if (!mainCfg.ignoreErrors) {
+              throw err;
+            }
+            break;
+          }
+        }
+      }
+
+      itemsProcessed++;
+      if (row.action === SyncOperation.CREATE_RIGHT || row.action === SyncOperation.OVERWRITE_RIGHT) {
+        bytesProcessed += row.left?.size || 0;
+      } else if (row.action === SyncOperation.CREATE_LEFT || row.action === SyncOperation.OVERWRITE_LEFT) {
+        bytesProcessed += row.right?.size || 0;
+      }
+
+      const elapsedSec = Math.max(0.1, statusHandler.getElapsedMs() / 1000);
+      statusHandler.update({
+        itemsProcessed,
+        bytesProcessed,
+        speedBps: Math.round(bytesProcessed / elapsedSec),
+      });
+    }
+
+    // Prune versioning folders according to retention limits
+    for (const [folder, sc] of touchedVersioningFolders.entries()) {
+      await pruneVersioningFolder({
+        versioningFolderPhrase: folder,
+        style: sc.versioningStyle || VersioningStyle.replace,
+        versionMaxAgeDays: sc.versionMaxAgeDays || 0,
+        versionCountMin: sc.versionCountMin || 0,
+        versionCountMax: sc.versionCountMax || 0,
+        onLog: log,
+      });
+    }
+
+    // Update .lst baseline for Two-way/Update pairs on clean finish
+    if (!statusHandler.isCancelled() && errorCount === 0) {
+      for (let i = 0; i < pairs.length; i++) {
+        const pair = pairs[i];
+        const map = new Map();
+        for (const r of rows) {
+          if (r.pairIndex !== i) continue;
+          if (r.action === SyncOperation.DELETE_LEFT || r.action === SyncOperation.DELETE_RIGHT) continue;
+          const winner =
+            (r.action === SyncOperation.CREATE_RIGHT || r.action === SyncOperation.OVERWRITE_RIGHT) ? r.left :
+            (r.action === SyncOperation.CREATE_LEFT || r.action === SyncOperation.OVERWRITE_LEFT) ? r.right :
+            (r.left || r.right);
+          if (winner) {
+            map.set(r.relPath, {
+              isDir: r.isDir,
+              size: winner.size || 0,
+              mtimeMs: winner.mtimeMs || 0,
+              hash: winner.hash || '',
+            });
+          }
+        }
+        saveBaseline(pair.folderPathPhraseLeft.trim(), pair.folderPathPhraseRight.trim(), map);
+      }
+    }
+  } catch (err) {
+    if (!entries.some((e) => e.level === 'error')) {
+      errorCount++;
+      log('error', err.message);
+    }
+  }
+
+  const cancelled = statusHandler.isCancelled();
+  const result = cancelled
+    ? TaskResult.cancelled
+    : errorCount > 0
+      ? TaskResult.error
+      : warnCount > 0
+        ? TaskResult.warning
+        : TaskResult.success;
+
+  const finishedAt = Date.now();
+  const summary = {
+    jobName,
+    result,
+    resultLabel: getSyncResultLabel(result),
+    startedAt,
+    finishedAt,
+    durationMs: finishedAt - startedAt,
+    itemsTotal: selectedRows.length,
+    itemsProcessed,
+    bytesTotal,
+    bytesProcessed,
+    errors: errorCount,
+    warnings: warnCount,
+    pairs: pairs.map((p) => ({ left: p.folderPathPhraseLeft, right: p.folderPathPhraseRight })),
+  };
+
+  return finalizeSync({ mainCfg, globalCfg, summary, entries, log });
+}
+
+/**
+ * Execute native rclone sync / bisync / copy (used for fast bulk cloud sync & First Sync --resync).
+ */
+export async function runNativeRcloneSync({
+  mainCfg,
+  globalCfg = {},
+  resync = false,
+  dryRun = false,
+  jobName = resync ? 'First Sync / Resync Baseline' : 'MuthuFileSync (rclone)',
+}) {
+  const startedAt = Date.now();
+  const pairs = [mainCfg.firstPair, ...(mainCfg.additionalPairs || [])]
+    .filter((p) => p && p.folderPathPhraseLeft && p.folderPathPhraseRight);
+
+  if (!pairs.length) {
+    throw new Error('Please configure at least one folder pair.');
+  }
+
+  statusHandler.start('syncing', jobName);
+  const entries = [];
+  const log = (level, text) => {
+    entries.push({ time: new Date().toISOString(), level, text });
+    statusHandler.log(level, text);
+  };
+
+  let errorCount = 0;
+  let warnCount = 0;
+  let lastProgress = { itemsProcessed: 0, itemsTotal: 0, bytesProcessed: 0, bytesTotal: 0 };
+
+  const onProgress = (p) => {
+    lastProgress = { ...lastProgress, ...p };
+    statusHandler.update(p);
+  };
+
+  const onLog = (level, msg) => {
+    if (level === 'error') errorCount++;
+    if (level === 'warning') warnCount++;
+    log(level, msg);
+  };
+
+  try {
+    for (const pair of pairs) {
+      if (statusHandler.isCancelled()) break;
+      const leftSpec = pair.folderPathPhraseLeft.trim();
+      const rightSpec = pair.folderPathPhraseRight.trim();
+      const syncCfg = pair.localSyncCfg || mainCfg.syncCfg || {};
+      const variant = resync ? 'twoWay' : getSyncVariant(syncCfg.directionCfg);
+      const filterArgs = buildRcloneFilterArgs(combineFilters(mainCfg.globalFilter, pair.localFilter));
+      const extraArgs = splitExtraArgs(mainCfg.rcloneExtraArgs);
+      const transfers = mainCfg.rcloneTransfers || 4;
+      const checkers = mainCfg.rcloneCheckers || 8;
+      const modifyWindowSec = mainCfg.rcloneModifyWindowSec ?? 1;
+
+      log('info', `Running rclone (${variant}${resync ? ' --resync' : ''}${dryRun ? ' --dry-run' : ''}): ${leftSpec} <-> ${rightSpec}`);
+
+      let res;
+      if (variant === 'twoWay' || resync) {
+        const maxDel = mainCfg.rcloneMaxDeleteMode === 'percent' ? mainCfg.rcloneMaxDelete : 50;
+        res = await rcloneBisync(leftSpec, rightSpec, {
+          resync, dryRun, filterArgs, transfers, checkers, modifyWindowSec,
+          maxDeletePercent: mainCfg.rcloneMaxDeleteMode === 'off' ? null : maxDel,
+          extraArgs, onProgress, onLog,
+        });
+      } else if (variant === 'mirror') {
+        const maxDel = mainCfg.rcloneMaxDeleteMode === 'count' ? mainCfg.rcloneMaxDelete : null;
+        res = await rcloneSync(leftSpec, rightSpec, {
+          dryRun, filterArgs, transfers, checkers, modifyWindowSec,
+          maxDelete: maxDel, extraArgs, onProgress, onLog,
+        });
+      } else {
+        res = await rcloneCopy(leftSpec, rightSpec, {
+          dryRun, filterArgs, transfers, checkers, modifyWindowSec,
+          updateOnly: true, extraArgs, onProgress, onLog,
+        });
+      }
+
+      if (res.code !== 0 && !statusHandler.isCancelled()) {
+        errorCount++;
+        log('error', res.stderr.trim() || `rclone exited with code ${res.code}`);
+      }
+    }
+  } catch (err) {
+    errorCount++;
+    log('error', err.message);
+  }
+
+  const cancelled = statusHandler.isCancelled();
+  const result = cancelled ? TaskResult.cancelled : errorCount > 0 ? TaskResult.error : warnCount > 0 ? TaskResult.warning : TaskResult.success;
+  const finishedAt = Date.now();
+  const summary = {
+    jobName,
+    result,
+    resultLabel: getSyncResultLabel(result),
+    startedAt,
+    finishedAt,
+    durationMs: finishedAt - startedAt,
+    itemsTotal: lastProgress.itemsTotal,
+    itemsProcessed: lastProgress.itemsProcessed,
+    bytesTotal: lastProgress.bytesTotal,
+    bytesProcessed: lastProgress.bytesProcessed,
+    errors: errorCount,
+    warnings: warnCount,
+    pairs: pairs.map((p) => ({ left: p.folderPathPhraseLeft, right: p.folderPathPhraseRight })),
+  };
+
+  return finalizeSync({ mainCfg, globalCfg, summary, entries, log });
+}
+
+async function finalizeSync({ mainCfg, globalCfg, summary, entries, log }) {
+  // 1. Save log file (Local or Cloud)
+  let logInfo = null;
+  try {
+    statusHandler.update({ phase: 'logging', statusText: 'Saving log file...' });
+    const logFolder = (mainCfg.altLogFolderPathPhrase && mainCfg.altLogFolderPathPhrase.trim()) || globalCfg.logFolderPhrase;
+    logInfo = await saveLogFile({
+      logFolderPhrase: logFolder,
+      summary,
+      entries,
+      logFormat: globalCfg.logFormat || 'html',
+      logfilesMaxAgeDays: globalCfg.logfilesMaxAgeDays ?? 30,
+      onStatus: (msg) => statusHandler.update({ statusText: msg }),
+    });
+  } catch (err) {
+    log('warning', `Could not save log file: ${err.message}`);
+  }
+
+  // 2. Post-sync command
+  let postCmdResult = null;
+  if (mainCfg.postSyncCommand && shouldRunPostSyncCommand(mainCfg.postSyncCondition, summary.result)) {
+    statusHandler.update({ statusText: `Running post-sync command...` });
+    postCmdResult = await runPostSyncCommand(mainCfg.postSyncCommand);
+    log(postCmdResult.ok ? 'info' : 'warning', `Post-sync command exited with code ${postCmdResult.code}`);
+  }
+
+  // 3. Send email notification (Own SMTP Server)
+  let emailResult = null;
+  const targetEmail = String(mainCfg.emailNotifyAddress || globalCfg.smtp?.defaultTo || '').trim();
+  if (globalCfg.smtp?.enabled && targetEmail && shouldSendEmail(mainCfg.emailNotifyCondition, summary.result)) {
+    try {
+      statusHandler.update({ phase: 'emailing', statusText: `Sending email notification to ${targetEmail}...` });
+      emailResult = await sendEmail(globalCfg.smtp, {
+        to: targetEmail,
+        subject: `[MuthuFileSync] ${summary.jobName} — ${summary.resultLabel}`,
+        text: `${summary.jobName}: ${summary.resultLabel}\nItems: ${summary.itemsProcessed}/${summary.itemsTotal}\nErrors: ${summary.errors}, Warnings: ${summary.warnings}`,
+        html: globalCfg.logFormat === 'text' ? null : logInfo?.content,
+      });
+      log('info', `Email notification sent to ${targetEmail}`);
+    } catch (err) {
+      log('warning', `Failed to send email notification: ${err.message}`);
+      emailResult = { ok: false, error: err.message };
+    }
+  }
+
+  const finalPhase =
+    summary.result === TaskResult.cancelled ? 'cancelled' :
+    summary.result === TaskResult.error ? 'error' : 'done';
+  statusHandler.finish(finalPhase, summary.resultLabel);
+
+  return {
+    summary,
+    logFile: logInfo ? { location: logInfo.location, fileName: logInfo.fileName, isCloud: logInfo.isCloud } : null,
+    postSyncCommand: postCmdResult,
+    emailNotification: emailResult,
+    soundHint:
+      summary.result === TaskResult.error
+        ? globalCfg.soundFileAlertPending || ''
+        : globalCfg.soundFileSyncFinished || '',
+  };
+}

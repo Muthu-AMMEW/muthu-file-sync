@@ -1,0 +1,652 @@
+// MuthuFileSync — Main entry point & localhost HTTP API server
+// Mirrors FreeFileSync/Source/application.cpp
+// Security: binds strictly to 127.0.0.1 and requires per-session X-MFS-Token on all /api/* endpoints.
+
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+import { URL, fileURLToPath } from 'node:url';
+
+import { APP_DISPLAY_NAME, APP_NAME, BASE_FFS_VERSION, getVersionInfo } from './version.mjs';
+import {
+  LOGS_DIR,
+  UI_DIR,
+  ensureAppDirs,
+  getPlatformInfo,
+} from './mfs_paths.mjs';
+import {
+  deleteProfile,
+  listProfiles,
+  pushHistory,
+  readGlobalConfig,
+  readProfile,
+  sanitizeMainConfig,
+  writeGlobalConfig,
+  writeProfile,
+} from './config.mjs';
+import {
+  getFallbackIconSvg,
+  getIconBuffer,
+  getSoundPath,
+  listIcons,
+  listSounds,
+  loadIcons,
+} from './icon_buffer.mjs';
+import { statusHandler } from './status_handler.mjs';
+import { deleteLocalLog, listLogs, readLocalLog } from './log_file.mjs';
+import {
+  browseLocalDir,
+  createLocalDir,
+  detectStorageRoots,
+  getLocalDiskSpace,
+  getStorageDiagnostics,
+  openInFileManager,
+  openUrlInBrowser,
+  pickNativeFolder,
+  statLocalPath,
+} from './afs/native.mjs';
+import {
+  cancelAllRclone,
+  rcloneAbout,
+  rcloneConfigPaths,
+  rcloneVersion,
+} from './afs/rclone.mjs';
+import {
+  browseCloudDir,
+  createCloudAccount,
+  deleteCloudAccount,
+  getCloudProviders,
+  listConfiguredAccounts,
+  reconnectCloudAccount,
+  testCloudAccount,
+  updateCloudAccount,
+} from './afs/cloud_auth.mjs';
+import { compareAllPairs, runBisyncDryRun } from './base/comparison.mjs';
+import { runNativeRcloneSync, syncFromComparisonRows } from './base/synchronization.mjs';
+import { sendTestEmail } from './base/smtp_client.mjs';
+
+const SESSION_TOKEN = crypto.randomBytes(24).toString('hex');
+const SESSION_TOKEN_BUF = Buffer.from(SESSION_TOKEN, 'utf8');
+
+const MIME_TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.ico': 'image/x-icon',
+  '.wav': 'audio/wav',
+  '.txt': 'text/plain; charset=utf-8',
+};
+
+// In-memory state for latest comparison result
+let lastComparison = null;
+
+function parseCliArgs(argv) {
+  const opts = {
+    host: '127.0.0.1',
+    port: parseInt(process.env.PORT || '8787', 10) || 8787,
+    noOpen: process.env.MFS_NO_OPEN === '1',
+    appMode: true,
+  };
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === '--no-open') opts.noOpen = true;
+    else if (a === '--no-app') opts.appMode = false;
+    else if (a === '--port' && argv[i + 1]) {
+      const p = parseInt(argv[++i], 10);
+      if (p > 0 && p < 65536) opts.port = p;
+    } else if (a.startsWith('--port=')) {
+      const p = parseInt(a.slice(7), 10);
+      if (p > 0 && p < 65536) opts.port = p;
+    }
+  }
+  return opts;
+}
+
+function sendJson(res, statusCode, payload) {
+  const body = JSON.stringify(payload);
+  res.writeHead(statusCode, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+    'Content-Length': Buffer.byteLength(body),
+  });
+  res.end(body);
+}
+
+function sendError(res, statusCode, message, extra = {}) {
+  sendJson(res, statusCode, { ok: false, error: String(message || 'Internal error'), ...extra });
+}
+
+function readJsonBody(req, limitBytes = 20 * 1024 * 1024) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let total = 0;
+    req.on('data', (chunk) => {
+      total += chunk.length;
+      if (total > limitBytes) {
+        reject(new Error('Request body too large'));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on('end', () => {
+      if (!chunks.length) return resolve({});
+      try {
+        resolve(JSON.parse(Buffer.concat(chunks).toString('utf8')));
+      } catch {
+        reject(new Error('Invalid JSON payload'));
+      }
+    });
+    req.on('error', reject);
+  });
+}
+
+function verifyToken(req) {
+  const header = req.headers['x-mfs-token'];
+  if (!header || typeof header !== 'string') return false;
+  const candidate = Buffer.from(header.trim(), 'utf8');
+  if (candidate.length !== SESSION_TOKEN_BUF.length) return false;
+  return crypto.timingSafeEqual(candidate, SESSION_TOKEN_BUF);
+}
+
+function injectTokenIntoHtml(html) {
+  const metaTag = `<meta name="mfs-token" content="${SESSION_TOKEN}">`;
+  if (html.includes('name="mfs-token"')) {
+    return html.replace(/<meta\s+name="mfs-token"\s+content="[^"]*">/i, metaTag);
+  }
+  if (/<head[^>]*>/i.test(html)) {
+    return html.replace(/<head[^>]*>/i, (m) => `${m}\n  ${metaTag}`);
+  }
+  return `${metaTag}\n${html}`;
+}
+
+function renderPlaceholderIndex() {
+  const v = getVersionInfo();
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="mfs-token" content="${SESSION_TOKEN}">
+  <title>${APP_DISPLAY_NAME} — Backend Ready</title>
+  <style>
+    body { margin: 0; font-family: "Segoe UI", system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: grid; place-items: center; min-height: 100vh; }
+    .card { max-width: 560px; background: #1e293b; border: 1px solid rgba(34, 211, 238, 0.42); border-radius: 12px; padding: 28px 32px; box-shadow: 0 20px 50px rgba(0,0,0,0.4); }
+    h1 { margin: 0 0 8px; font-size: 22px; display: flex; align-items: center; gap: 10px; }
+    .badge { font-size: 11px; color: #22d3ee; background: rgba(6, 182, 212, 0.14); border: 1px solid rgba(34, 211, 238, 0.42); padding: 2px 8px; border-radius: 999px; font-weight: 600; }
+    p { margin: 8px 0; color: #94a3b8; line-height: 1.5; font-size: 14px; }
+    code { color: #22d3ee; background: rgba(15, 23, 42, 0.7); padding: 2px 6px; border-radius: 4px; font-size: 12.5px; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>${APP_NAME} <span class="badge">Phase 1 Backend Active</span></h1>
+    <p>Version <code>${v.displayVersion}</code> (Base FreeFileSync <code>${BASE_FFS_VERSION}</code>) is running cleanly on <code>127.0.0.1</code>.</p>
+    <p>All <code>/api/*</code> endpoints are secured with per-session <code>X-MFS-Token</code> authentication. The full Vanilla UI (<code>src/ui/</code>) will mount here in Phase 2.</p>
+  </div>
+</body>
+</html>`;
+}
+
+function serveStatic(req, res, pathname) {
+  // In-memory Icons.zip serving
+  if (pathname.startsWith('/resources/icons/')) {
+    const iconName = decodeURIComponent(pathname.slice('/resources/icons/'.length));
+    const hit = getIconBuffer(iconName) || getFallbackIconSvg(iconName);
+    res.writeHead(200, {
+      'Content-Type': hit.contentType,
+      'Cache-Control': 'public, max-age=3600',
+      'Content-Length': hit.buffer.length,
+    });
+    res.end(hit.buffer);
+    return true;
+  }
+
+  // Notification .wav sounds serving
+  if (pathname.startsWith('/resources/sounds/')) {
+    const soundName = decodeURIComponent(pathname.slice('/resources/sounds/'.length));
+    const soundPath = getSoundPath(soundName);
+    if (!soundPath) {
+      res.writeHead(404);
+      res.end('Sound not found');
+      return true;
+    }
+    const stat = fs.statSync(soundPath);
+    res.writeHead(200, {
+      'Content-Type': 'audio/wav',
+      'Content-Length': stat.size,
+      'Cache-Control': 'public, max-age=3600',
+    });
+    fs.createReadStream(soundPath).pipe(res);
+    return true;
+  }
+
+  // Root / index.html
+  if (pathname === '/' || pathname === '/index.html') {
+    const indexPath = path.join(UI_DIR, 'index.html');
+    const html = fs.existsSync(indexPath)
+      ? injectTokenIntoHtml(fs.readFileSync(indexPath, 'utf8'))
+      : renderPlaceholderIndex();
+    const buf = Buffer.from(html, 'utf8');
+    res.writeHead(200, {
+      'Content-Type': 'text/html; charset=utf-8',
+      'Cache-Control': 'no-store',
+      'Content-Length': buf.length,
+    });
+    res.end(buf);
+    return true;
+  }
+
+  // Static files inside src/ui/
+  if (!fs.existsSync(UI_DIR)) return false;
+  const rel = decodeURIComponent(pathname).replace(/^\/+/, '');
+  const resolved = path.resolve(UI_DIR, rel);
+  if (!resolved.startsWith(path.resolve(UI_DIR) + path.sep)) {
+    res.writeHead(403);
+    res.end('Forbidden');
+    return true;
+  }
+  if (!fs.existsSync(resolved) || !fs.statSync(resolved).isFile()) {
+    return false;
+  }
+  const ext = path.extname(resolved).toLowerCase();
+  const contentType = MIME_TYPES[ext] || 'application/octet-stream';
+  const stat = fs.statSync(resolved);
+  res.writeHead(200, {
+    'Content-Type': contentType,
+    'Content-Length': stat.size,
+    'Cache-Control': 'no-cache',
+  });
+  fs.createReadStream(resolved).pipe(res);
+  return true;
+}
+
+async function handleApi(req, res, urlObj) {
+  if (!verifyToken(req)) {
+    return sendError(res, 401, 'Missing or invalid X-MFS-Token header');
+  }
+
+  const { pathname, searchParams } = urlObj;
+  const method = req.method || 'GET';
+
+  try {
+    // ------------------------------------------------------------------
+    // Bootstrap & Config
+    // ------------------------------------------------------------------
+    if (method === 'GET' && pathname === '/api/bootstrap') {
+      const cfg = readGlobalConfig();
+      const [rcVer, rcPaths] = await Promise.all([rcloneVersion(), rcloneConfigPaths()]);
+      return sendJson(res, 200, {
+        ok: true,
+        version: getVersionInfo(),
+        platform: getPlatformInfo(),
+        config: cfg,
+        profiles: listProfiles(),
+        roots: detectStorageRoots(),
+        rclone: { ...rcVer, ...rcPaths },
+        resources: {
+          iconCount: listIcons().length,
+          sounds: listSounds(),
+        },
+        status: statusHandler.getSnapshot(),
+      });
+    }
+
+    if (method === 'GET' && pathname === '/api/config') {
+      return sendJson(res, 200, { ok: true, config: readGlobalConfig() });
+    }
+
+    if (method === 'PUT' && pathname === '/api/config') {
+      const body = await readJsonBody(req);
+      const current = readGlobalConfig();
+      const merged = { ...current, ...(body.config || body) };
+      const saved = writeGlobalConfig(merged);
+      return sendJson(res, 200, { ok: true, config: saved });
+    }
+
+    // ------------------------------------------------------------------
+    // Profiles
+    // ------------------------------------------------------------------
+    if (method === 'GET' && pathname === '/api/profiles') {
+      return sendJson(res, 200, { ok: true, profiles: listProfiles() });
+    }
+
+    if (method === 'POST' && pathname === '/api/profiles') {
+      const body = await readJsonBody(req);
+      const profile = writeProfile(body.name, body.mainCfg || readGlobalConfig().activeConfig, body);
+      const cfg = readGlobalConfig();
+      cfg.mainDlg.config.lastSelectedFile = profile.id;
+      cfg.mainDlg.config.lastUsedFiles = pushHistory(cfg.mainDlg.config.lastUsedFiles, profile.id, 100);
+      writeGlobalConfig(cfg);
+      return sendJson(res, 200, { ok: true, profile });
+    }
+
+    if (pathname.startsWith('/api/profiles/')) {
+      const id = decodeURIComponent(pathname.slice('/api/profiles/'.length));
+      if (method === 'GET') {
+        return sendJson(res, 200, { ok: true, profile: readProfile(id) });
+      }
+      if (method === 'DELETE') {
+        return sendJson(res, 200, { ok: true, deleted: deleteProfile(id) });
+      }
+    }
+
+    // ------------------------------------------------------------------
+    // Status & Cancellation
+    // ------------------------------------------------------------------
+    if (method === 'GET' && pathname === '/api/status') {
+      return sendJson(res, 200, { ok: true, status: statusHandler.getSnapshot() });
+    }
+
+    if (method === 'POST' && pathname === '/api/cancel') {
+      const result = cancelAllRclone();
+      return sendJson(res, 200, { ok: true, ...result });
+    }
+
+    // ------------------------------------------------------------------
+    // Compare & Sync
+    // ------------------------------------------------------------------
+    if (method === 'GET' && pathname === '/api/compare/last') {
+      return sendJson(res, 200, { ok: true, comparison: lastComparison });
+    }
+
+    if (method === 'POST' && pathname === '/api/compare') {
+      const body = await readJsonBody(req);
+      const globalCfg = readGlobalConfig();
+      const mainCfg = sanitizeMainConfig(body.mainCfg || globalCfg.activeConfig);
+      if (body.persist !== false) {
+        globalCfg.activeConfig = mainCfg;
+        if (mainCfg.firstPair.folderPathPhraseLeft) {
+          globalCfg.mainDlg.folderHistoryLeft = pushHistory(
+            globalCfg.mainDlg.folderHistoryLeft,
+            mainCfg.firstPair.folderPathPhraseLeft,
+            globalCfg.folderHistoryMax
+          );
+        }
+        if (mainCfg.firstPair.folderPathPhraseRight) {
+          globalCfg.mainDlg.folderHistoryRight = pushHistory(
+            globalCfg.mainDlg.folderHistoryRight,
+            mainCfg.firstPair.folderPathPhraseRight,
+            globalCfg.folderHistoryMax
+          );
+        }
+        writeGlobalConfig(globalCfg);
+      }
+      const comparison = await compareAllPairs(mainCfg, globalCfg);
+      lastComparison = comparison;
+      return sendJson(res, 200, {
+        ok: true,
+        comparison,
+        soundHint: globalCfg.soundFileCompareFinished || '',
+      });
+    }
+
+    if (method === 'POST' && pathname === '/api/compare/bisync-dry-run') {
+      const body = await readJsonBody(req);
+      const globalCfg = readGlobalConfig();
+      const mainCfg = sanitizeMainConfig(body.mainCfg || globalCfg.activeConfig);
+      const left = body.leftSpec || mainCfg.firstPair.folderPathPhraseLeft;
+      const right = body.rightSpec || mainCfg.firstPair.folderPathPhraseRight;
+      if (!left || !right) return sendError(res, 400, 'Both left and right paths are required.');
+      const resDry = await runBisyncDryRun(left, right, mainCfg);
+      return sendJson(res, 200, { ok: true, ...resDry });
+    }
+
+    if (method === 'POST' && pathname === '/api/sync') {
+      const body = await readJsonBody(req);
+      const globalCfg = readGlobalConfig();
+      const mainCfg = sanitizeMainConfig(body.mainCfg || globalCfg.activeConfig);
+      const mode = body.mode || 'rows'; // 'rows' | 'rclone'
+
+      if (mode === 'rclone') {
+        const result = await runNativeRcloneSync({
+          mainCfg,
+          globalCfg,
+          resync: Boolean(body.resync),
+          dryRun: Boolean(body.dryRun),
+          jobName: body.jobName || 'MuthuFileSync',
+        });
+        return sendJson(res, 200, { ok: true, ...result });
+      }
+
+      const rows = Array.isArray(body.rows) ? body.rows : (lastComparison?.rows || []);
+      const result = await syncFromComparisonRows({
+        mainCfg,
+        globalCfg,
+        rows,
+        jobName: body.jobName || 'MuthuFileSync',
+        ignoreSafetyLock: Boolean(body.ignoreSafetyLock),
+      });
+      return sendJson(res, 200, { ok: true, ...result });
+    }
+
+    if (method === 'POST' && pathname === '/api/sync/resync') {
+      const body = await readJsonBody(req);
+      const globalCfg = readGlobalConfig();
+      const mainCfg = sanitizeMainConfig(body.mainCfg || globalCfg.activeConfig);
+      const result = await runNativeRcloneSync({
+        mainCfg,
+        globalCfg,
+        resync: true,
+        dryRun: Boolean(body.dryRun),
+        jobName: body.jobName || 'First Sync / Resync Baseline',
+      });
+      return sendJson(res, 200, { ok: true, ...result });
+    }
+
+    // ------------------------------------------------------------------
+    // Local Filesystem (Windows Native Picker & Android Folder Browser)
+    // ------------------------------------------------------------------
+    if (method === 'GET' && pathname === '/api/fs/roots') {
+      return sendJson(res, 200, { ok: true, roots: detectStorageRoots() });
+    }
+
+    if (method === 'GET' && pathname === '/api/fs/browse') {
+      const dirPath = searchParams.get('path') || '';
+      const includeFiles = searchParams.get('files') === '1';
+      return sendJson(res, 200, { ok: true, ...browseLocalDir(dirPath, { includeFiles }) });
+    }
+
+    if (method === 'POST' && pathname === '/api/fs/pick') {
+      const body = await readJsonBody(req);
+      const picked = await pickNativeFolder({
+        title: body.title || 'Select Folder',
+        initialPath: body.initialPath || '',
+      });
+      return sendJson(res, 200, { ok: true, ...picked });
+    }
+
+    if (method === 'POST' && pathname === '/api/fs/mkdir') {
+      const body = await readJsonBody(req);
+      if (!body.path) return sendError(res, 400, 'path is required');
+      return sendJson(res, 200, { ok: true, path: createLocalDir(body.path) });
+    }
+
+    if (method === 'POST' && pathname === '/api/fs/open') {
+      const body = await readJsonBody(req);
+      if (!body.path) return sendError(res, 400, 'path is required');
+      return sendJson(res, 200, { ok: true, opened: openInFileManager(body.path) });
+    }
+
+    if (method === 'GET' && pathname === '/api/fs/stat') {
+      const target = searchParams.get('path') || '';
+      return sendJson(res, 200, { ok: true, stat: statLocalPath(target) });
+    }
+
+    if (method === 'GET' && pathname === '/api/fs/disk-space') {
+      const target = searchParams.get('path') || '';
+      return sendJson(res, 200, { ok: true, space: getLocalDiskSpace(target) });
+    }
+
+    if (method === 'GET' && pathname === '/api/fs/diagnostics') {
+      return sendJson(res, 200, { ok: true, diagnostics: getStorageDiagnostics() });
+    }
+
+    // ------------------------------------------------------------------
+    // Cloud / rclone
+    // ------------------------------------------------------------------
+    if (method === 'GET' && pathname === '/api/cloud/version') {
+      return sendJson(res, 200, { ok: true, ...(await rcloneVersion()) });
+    }
+
+    if (method === 'GET' && pathname === '/api/cloud/info') {
+      const [ver, paths] = await Promise.all([rcloneVersion(), rcloneConfigPaths()]);
+      return sendJson(res, 200, { ok: true, version: ver, paths });
+    }
+
+    if (method === 'GET' && pathname === '/api/cloud/providers') {
+      const refresh = searchParams.get('refresh') === '1';
+      return sendJson(res, 200, { ok: true, providers: await getCloudProviders({ forceRefresh: refresh }) });
+    }
+
+    if (method === 'GET' && pathname === '/api/cloud/accounts') {
+      return sendJson(res, 200, { ok: true, accounts: await listConfiguredAccounts() });
+    }
+
+    if (method === 'POST' && pathname === '/api/cloud/accounts') {
+      const body = await readJsonBody(req);
+      const created = await createCloudAccount(body);
+      return sendJson(res, 200, created);
+    }
+
+    if (pathname.startsWith('/api/cloud/accounts/')) {
+      const rest = decodeURIComponent(pathname.slice('/api/cloud/accounts/'.length));
+      if (method === 'POST' && rest.endsWith('/reconnect')) {
+        const name = rest.slice(0, -'/reconnect'.length);
+        return sendJson(res, 200, await reconnectCloudAccount(name));
+      }
+      if (method === 'PUT') {
+        const body = await readJsonBody(req);
+        return sendJson(res, 200, await updateCloudAccount({ name: rest, params: body.params || body }));
+      }
+      if (method === 'DELETE') {
+        return sendJson(res, 200, await deleteCloudAccount(rest));
+      }
+    }
+
+    if (method === 'POST' && pathname === '/api/cloud/test') {
+      const body = await readJsonBody(req);
+      if (!body.spec) return sendError(res, 400, 'spec is required');
+      return sendJson(res, 200, await testCloudAccount(body.spec));
+    }
+
+    if (method === 'GET' && pathname === '/api/cloud/browse') {
+      const spec = searchParams.get('spec') || '';
+      const includeFiles = searchParams.get('files') === '1';
+      if (!spec) return sendError(res, 400, 'spec query param is required');
+      return sendJson(res, 200, { ok: true, ...(await browseCloudDir(spec, { includeFiles })) });
+    }
+
+    if (method === 'GET' && pathname === '/api/cloud/quota') {
+      const spec = searchParams.get('spec') || '';
+      if (!spec) return sendError(res, 400, 'spec query param is required');
+      return sendJson(res, 200, { ok: true, quota: await rcloneAbout(spec) });
+    }
+
+    // ------------------------------------------------------------------
+    // Logs
+    // ------------------------------------------------------------------
+    if (method === 'GET' && pathname === '/api/logs') {
+      const folder = searchParams.get('folder') || readGlobalConfig().logFolderPhrase || LOGS_DIR;
+      return sendJson(res, 200, { ok: true, folder, logs: await listLogs(folder) });
+    }
+
+    if (method === 'GET' && pathname === '/api/logs/read') {
+      const name = searchParams.get('name') || '';
+      const folder = searchParams.get('folder') || readGlobalConfig().logFolderPhrase || LOGS_DIR;
+      if (!name) return sendError(res, 400, 'name query param is required');
+      return sendJson(res, 200, { ok: true, log: readLocalLog(name, folder) });
+    }
+
+    if (method === 'DELETE' && pathname.startsWith('/api/logs/')) {
+      const name = decodeURIComponent(pathname.slice('/api/logs/'.length));
+      const folder = searchParams.get('folder') || readGlobalConfig().logFolderPhrase || LOGS_DIR;
+      return sendJson(res, 200, { ok: true, deleted: deleteLocalLog(name, folder) });
+    }
+
+    // ------------------------------------------------------------------
+    // Resources
+    // ------------------------------------------------------------------
+    if (method === 'GET' && pathname === '/api/resources/icons') {
+      return sendJson(res, 200, { ok: true, icons: listIcons() });
+    }
+
+    if (method === 'GET' && pathname === '/api/resources/sounds') {
+      return sendJson(res, 200, { ok: true, sounds: listSounds() });
+    }
+
+    // ------------------------------------------------------------------
+    // Own SMTP Server Test Email
+    // ------------------------------------------------------------------
+    if (method === 'POST' && pathname === '/api/smtp/test') {
+      const body = await readJsonBody(req);
+      const globalCfg = readGlobalConfig();
+      const smtpCfg = { ...globalCfg.smtp, ...(body.smtp || {}) };
+      const targetEmail = body.to || smtpCfg.defaultTo || smtpCfg.fromAddress || smtpCfg.username;
+      const result = await sendTestEmail(smtpCfg, targetEmail);
+      return sendJson(res, 200, { ok: true, ...result });
+    }
+
+    return sendError(res, 404, `API endpoint not found: ${method} ${pathname}`);
+  } catch (err) {
+    return sendError(res, 500, err.message);
+  }
+}
+
+export function startServer(opts = {}) {
+  ensureAppDirs();
+  const iconCount = loadIcons();
+  const config = parseCliArgs(process.argv.slice(2));
+  const host = '127.0.0.1'; // strict loopback binding
+  const port = opts.port ?? config.port;
+  const noOpen = opts.noOpen ?? config.noOpen;
+  const appMode = opts.appMode ?? config.appMode;
+
+  const server = http.createServer((req, res) => {
+    const urlObj = new URL(req.url || '/', `http://${host}:${port}`);
+    if (urlObj.pathname.startsWith('/api/')) {
+      handleApi(req, res, urlObj);
+      return;
+    }
+    if (serveStatic(req, res, urlObj.pathname)) {
+      return;
+    }
+    res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('Not found');
+  });
+
+  server.listen(port, host, () => {
+    const url = `http://${host}:${port}/`;
+    console.log(`[${APP_NAME}] v${getVersionInfo().displayVersion}`);
+    console.log(`[${APP_NAME}] Listening on ${url} (strictly 127.0.0.1)`);
+    console.log(`[${APP_NAME}] Loaded ${iconCount} icon entries into RAM from Resources/Icons.zip`);
+    console.log(`[${APP_NAME}] Found ${listSounds().length} notification sound(s)`);
+    if (!noOpen) {
+      const opened = openUrlInBrowser(url, { appMode });
+      console.log(`[${APP_NAME}] Browser launch: ${opened.method}`);
+    }
+  });
+
+  const shutdown = () => {
+    cancelAllRclone();
+    server.close(() => process.exit(0));
+    setTimeout(() => process.exit(0), 2000).unref();
+  };
+  process.on('SIGINT', shutdown);
+  process.on('SIGTERM', shutdown);
+
+  return { server, token: SESSION_TOKEN, port, host };
+}
+
+// Run directly when executed via `node src/application.mjs`
+const isMain = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
+if (isMain) {
+  startServer();
+}
