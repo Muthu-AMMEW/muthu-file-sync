@@ -246,6 +246,9 @@ button, input, select, textarea {
 .h-splitter:hover {
   background: var(--border-focus);
 }
+.h-splitter[hidden] {
+  display: none !important;
+}
 
 .aui-panel {
   display: flex;
@@ -253,10 +256,45 @@ button, input, select, textarea {
   min-height: 0;
   overflow: hidden;
 }
+.aui-panel[hidden] {
+  display: none !important;
+}
 
 .cfg-panel {
   flex: 0 0 42%;
   min-height: 130px;
+}
+.cfg-panel.expand-solo {
+  flex: 1 1 auto !important;
+}
+
+.sidebar-restore-tab {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 90;
+  width: 14px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-left: none;
+  border-radius: 0 4px 4px 0;
+  background: var(--bg-toolbar);
+  color: var(--fg-muted);
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.sidebar-restore-tab:hover {
+  background: var(--bg-btn-hover);
+  color: var(--fg-text);
+}
+.sidebar-restore-tab[hidden] {
+  display: none !important;
 }
 
 .overview-panel {

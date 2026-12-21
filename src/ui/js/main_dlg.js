@@ -81,6 +81,72 @@ class MainDialog {
     this.busy = false;
     this.progress = new ProgressIndicator();
     this.saveTimer = null;
+    this.showConfig = true;
+    this.showOverview = true;
+    this._loadPanelVisibility();
+  }
+
+  _loadPanelVisibility() {
+    try {
+      const saved = JSON.parse(localStorage.getItem('mfs_panel_visibility') || 'null');
+      if (saved && typeof saved === 'object') {
+        if (typeof saved.showConfig === 'boolean') this.showConfig = saved.showConfig;
+        if (typeof saved.showOverview === 'boolean') this.showOverview = saved.showOverview;
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }
+
+  _savePanelVisibility() {
+    try {
+      localStorage.setItem('mfs_panel_visibility', JSON.stringify({
+        showConfig: this.showConfig,
+        showOverview: this.showOverview,
+      }));
+    } catch {
+      // ignore storage errors
+    }
+  }
+
+  applySidebarVisibility() {
+    const sidebar = document.getElementById('sidebar');
+    const vSplit = document.getElementById('mainVSplitter');
+    const hSplit = document.getElementById('sidebarHSplitter');
+    const cfgPanel = document.getElementById('panelConfig');
+    const ovPanel = document.getElementById('panelOverview');
+    const restoreBtn = document.getElementById('btnRestoreSidebar');
+    const cfgLbl = document.getElementById('menuShowConfigLabel');
+    const ovLbl = document.getElementById('menuShowOverviewLabel');
+
+    const isMobile = window.innerWidth <= 960;
+    const anyVisible = this.showConfig || this.showOverview;
+
+    if (cfgPanel) {
+      cfgPanel.hidden = !this.showConfig;
+      cfgPanel.classList.toggle('expand-solo', this.showConfig && !this.showOverview);
+    }
+    if (ovPanel) {
+      ovPanel.hidden = !this.showOverview;
+    }
+    if (hSplit) {
+      hSplit.hidden = !(this.showConfig && this.showOverview);
+    }
+    if (sidebar) {
+      sidebar.classList.toggle('collapsed', !anyVisible && !isMobile);
+    }
+    if (vSplit) {
+      vSplit.classList.toggle('hidden', !anyVisible || isMobile);
+    }
+    if (restoreBtn) {
+      restoreBtn.hidden = anyVisible || isMobile;
+    }
+    if (cfgLbl) {
+      cfgLbl.textContent = this.showConfig ? 'Hide Configuration' : 'Show Configuration';
+    }
+    if (ovLbl) {
+      ovLbl.textContent = this.showOverview ? 'Hide Overview' : 'Show Overview';
+    }
   }
 
   async init() {
@@ -136,6 +202,7 @@ class MainDialog {
     this._bindSplitters();
     this._bindMobileDrawer();
     this._bindKeyboard();
+    this.applySidebarVisibility();
 
     await this.bootstrap();
   }
@@ -265,7 +332,16 @@ class MainDialog {
       case 'find': this.toggleSearchBar(true); break;
       case 'export-csv': this.exportCsv(); break;
       case 'toggle-theme': this.toggleTheme(); break;
-      case 'toggle-sidebar': this.toggleDesktopSidebar(); break;
+      case 'toggle-config':
+        this.showConfig = !this.showConfig;
+        this._savePanelVisibility();
+        this.applySidebarVisibility();
+        break;
+      case 'toggle-overview':
+        this.showOverview = !this.showOverview;
+        this._savePanelVisibility();
+        this.applySidebarVisibility();
+        break;
       case 'reset-layout': this.resetLayout(); break;
       case 'help': this.openHelpModal(); break;
       case 'about': this.openAboutModal(); break;
@@ -506,12 +582,28 @@ class MainDialog {
     document.getElementById('btnCfgSaveAs').addEventListener('click', () => this.saveConfig(true));
     document.getElementById('btnCfgSaveBatch').addEventListener('click', () => this.saveConfig(true, true));
     document.getElementById('btnCloseConfig').addEventListener('click', () => {
-      if (window.innerWidth <= 960) this.toggleMobileSidebar(false);
-      else document.getElementById('panelConfig').hidden = true;
+      if (window.innerWidth <= 960) {
+        this.toggleMobileSidebar(false);
+        return;
+      }
+      this.showConfig = false;
+      this._savePanelVisibility();
+      this.applySidebarVisibility();
     });
     document.getElementById('btnCloseOverview').addEventListener('click', () => {
-      if (window.innerWidth <= 960) this.toggleMobileSidebar(false);
-      else document.getElementById('panelOverview').hidden = true;
+      if (window.innerWidth <= 960) {
+        this.toggleMobileSidebar(false);
+        return;
+      }
+      this.showOverview = false;
+      this._savePanelVisibility();
+      this.applySidebarVisibility();
+    });
+    document.getElementById('btnRestoreSidebar')?.addEventListener('click', () => {
+      this.showConfig = true;
+      this.showOverview = true;
+      this._savePanelVisibility();
+      this.applySidebarVisibility();
     });
   }
 
@@ -987,33 +1079,31 @@ class MainDialog {
   _bindMobileDrawer() {
     document.getElementById('btnMobileSidebar').addEventListener('click', () => this.toggleMobileSidebar());
     document.getElementById('sidebarBackdrop').addEventListener('click', () => this.toggleMobileSidebar(false));
+    window.addEventListener('resize', () => this.applySidebarVisibility());
   }
 
   toggleMobileSidebar(force) {
     const sidebar = document.getElementById('sidebar');
     const backdrop = document.getElementById('sidebarBackdrop');
     const open = force !== undefined ? force : !sidebar.classList.contains('mobile-open');
+    if (open && !this.showConfig && !this.showOverview) {
+      this.showConfig = true;
+      this.showOverview = true;
+      this._savePanelVisibility();
+      this.applySidebarVisibility();
+    }
     sidebar.classList.toggle('mobile-open', open);
     backdrop.classList.toggle('active', open);
   }
 
-  toggleDesktopSidebar() {
-    if (window.innerWidth <= 960) {
-      this.toggleMobileSidebar();
-      return;
-    }
-    document.getElementById('sidebar').classList.toggle('collapsed');
-    document.getElementById('mainVSplitter').classList.toggle('hidden');
-  }
-
   resetLayout() {
     const sidebar = document.getElementById('sidebar');
-    sidebar.classList.remove('collapsed');
     sidebar.style.width = '270px';
-    document.getElementById('panelConfig').hidden = false;
-    document.getElementById('panelOverview').hidden = false;
-    document.getElementById('mainVSplitter').classList.remove('hidden');
     document.getElementById('panelConfig').style.flex = '0 0 42%';
+    this.showConfig = true;
+    this.showOverview = true;
+    this._savePanelVisibility();
+    this.applySidebarVisibility();
     toast('Layout reset to defaults.', 'info');
   }
 

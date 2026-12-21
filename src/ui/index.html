@@ -55,7 +55,8 @@
             <button type="button" class="menu-item" data-action="export-csv"><img src="/resources/icons/item_copy_sicon.png" alt=""><span>Export file list (CSV)</span></button>
             <div class="menu-sep"></div>
             <button type="button" class="menu-item" data-action="toggle-theme"><img src="/resources/icons/theme-default.png" alt=""><span id="menuThemeLabel">Switch Theme</span></button>
-            <button type="button" class="menu-item" data-action="toggle-sidebar"><img src="/resources/icons/viewtype_sync_action.png" alt=""><span>Show / Hide Sidebar</span></button>
+            <button type="button" class="menu-item" data-action="toggle-config"><img src="/resources/icons/cfg_load.png" alt=""><span id="menuShowConfigLabel">Hide Configuration</span></button>
+            <button type="button" class="menu-item" data-action="toggle-overview"><img src="/resources/icons/root_folder.png" alt=""><span id="menuShowOverviewLabel">Hide Overview</span></button>
             <button type="button" class="menu-item" data-action="reset-layout"><img src="/resources/icons/reset_sicon.png" alt=""><span>Reset layout</span></button>
           </div>
         </div>
@@ -191,6 +192,8 @@
       </aside>
 
       <div class="v-splitter" id="mainVSplitter" title="Resize Sidebar"></div>
+
+      <button type="button" class="sidebar-restore-tab" id="btnRestoreSidebar" title="Show Configuration &amp; Overview" aria-label="Show Sidebar" hidden>&#9656;</button>
 
       <!-- Right Main Content Area -->
       <main class="main-area" id="mainArea">
