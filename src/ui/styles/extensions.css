@@ -1,0 +1,109 @@
+/* MuthuFileSync — Strictly Isolated Extensions Stylesheet
+ * All cyan [rclone] / [SMTP] visual distinction rules live here (loaded after modals.css)
+ * so native FreeFileSync theme.css / layout.css / modals.css stay 1:1 pure.
+ */
+
+:root {
+  --rc-accent: #0891b2;
+  --rc-bg: rgba(8, 145, 178, 0.08);
+  --rc-bd: rgba(8, 145, 178, 0.45);
+  --rc-bg-hover: rgba(8, 145, 178, 0.16);
+}
+
+html[data-theme="dark"] {
+  --rc-accent: #22d3ee;
+  --rc-bg: rgba(6, 182, 212, 0.10);
+  --rc-bd: rgba(34, 211, 238, 0.42);
+  --rc-bg-hover: rgba(6, 182, 212, 0.20);
+}
+
+.rclone-ext {
+  background: var(--rc-bg);
+  border: 1px solid var(--rc-bd);
+  border-radius: 6px;
+  padding: 8px 10px;
+}
+
+.rc-tag {
+  display: inline-flex;
+  align-items: center;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: lowercase;
+  line-height: 1;
+  padding: 2px 5px;
+  border-radius: 999px;
+  color: var(--rc-accent);
+  background: var(--rc-bg);
+  border: 1px solid var(--rc-bd);
+  white-space: nowrap;
+}
+
+.menu-trigger-rclone {
+  color: var(--rc-accent) !important;
+  background: var(--rc-bg) !important;
+  border: 1px solid var(--rc-bd) !important;
+  border-radius: 4px;
+  font-weight: 600;
+}
+
+.menu-trigger-rclone:hover,
+.menu-root.open .menu-trigger-rclone {
+  background: var(--rc-bg-hover) !important;
+}
+
+.menu-dropdown-rclone {
+  border-color: var(--rc-bd) !important;
+}
+
+.ext-hook-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid var(--rc-bd);
+  border-radius: 3px;
+  background: var(--rc-bg);
+  color: var(--rc-accent);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.ext-hook-btn:hover {
+  background: var(--rc-bg-hover);
+}
+
+.ext-form-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.ext-form-full {
+  grid-column: 1 / -1;
+}
+
+.ext-status-msg {
+  margin-top: 8px;
+  padding: 7px 10px;
+  border-radius: 4px;
+  font-size: 12px;
+  border: 1px solid var(--border);
+  background: var(--bg-input);
+}
+.ext-status-ok {
+  border-color: var(--ok-fg);
+  color: var(--ok-fg);
+}
+.ext-status-err {
+  border-color: var(--err-fg);
+  color: var(--err-fg);
+}
+
+@media (max-width: 720px) {
+  .ext-form-grid {
+    grid-template-columns: 1fr;
+  }
+}

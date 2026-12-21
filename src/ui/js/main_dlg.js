@@ -24,6 +24,16 @@ import { FileGrid } from './file_grid.js';
 import { ProgressIndicator } from './progress_indicator.js';
 import { openLogViewer } from './log_panel.js';
 import { openCloudSetupDialog } from './cloud_setup.js';
+import { openSyncConfigDialog } from './sync_cfg.js';
+import { openOptionsDialog } from './options_dlg.js';
+// [MFS-EXT] Strictly isolated rclone & SMTP popup modules
+import {
+  openRcloneSettingsDialog,
+  openCloudQuotaDialog,
+  openStorageDiagnostics,
+  openRcloneInfo,
+} from './extensions_rclone.js';
+import { openSmtpSettingsDialog } from './extensions_smtp.js';
 
 const DEFAULT_VIEW_FILTER = {
   equal: false,
@@ -346,10 +356,16 @@ class MainDialog {
       case 'reset-layout': this.resetLayout(); break;
       case 'help': this.openHelpModal(); break;
       case 'about': this.openAboutModal(); break;
+      case 'rclone-settings':
+        openRcloneSettingsDialog(this.mainCfg, { onSave: (cfg) => { this.mainCfg = cfg; } });
+        break;
+      case 'ext-smtp':
+        openSmtpSettingsDialog(this.globalCfg);
+        break;
       case 'rclone-resync': this.runRcloneResync(); break;
-      case 'rclone-quota': this.openCloudQuotaDialog(); break;
-      case 'rclone-storage-diag': this.openStorageDiagnostics(); break;
-      case 'rclone-info': this.openRcloneInfo(); break;
+      case 'rclone-quota': openCloudQuotaDialog(); break;
+      case 'rclone-storage-diag': openStorageDiagnostics(); break;
+      case 'rclone-info': openRcloneInfo(); break;
     }
   }
 
@@ -769,12 +785,9 @@ class MainDialog {
       return;
     }
 
+    // SyncConfirmationDlgGenerated popup showing 7-column action counts & "Don't show again"
     if (this.globalCfg?.confirmDlgs?.confirmSyncStart !== false) {
-      const ok = await confirmDialog({
-        title: 'Start Synchronization (F9)',
-        message: `Execute ${opsCount} planned operation(s) (${formatBytes(stats.totalBytes)})?`,
-        okLabel: 'Start',
-      });
+      const ok = await this.openSyncConfirmDialog(stats);
       if (!ok) return;
     }
 
@@ -1141,131 +1154,15 @@ class MainDialog {
   }
 
   // -------------------------------------------------------------------------
-  // Logs & Cyan Rclone Menu Dialogs
+  // Logs (F4) — Cyan Rclone & SMTP popups live in isolated extensions_*.js
   // -------------------------------------------------------------------------
   openLogs() {
     const folder = this.mainCfg?.altLogFolderPathPhrase?.trim() || this.globalCfg?.logFolderPhrase || '';
     openLogViewer({ logFolder: folder });
   }
 
-  async openCloudQuotaDialog() {
-    const node = document.createElement('div');
-    node.innerHTML = `<div style="color:var(--fg-subtle)">Loading configured remotes...</div>`;
-    openModal({
-      title: 'Check Cloud Quota (rclone about)',
-      icon: 'cloud_small.png',
-      rclone: true,
-      bodyNode: node,
-      buttons: [{ label: 'Close' }],
-    });
-
-    try {
-      const { accounts } = await api.get('/api/cloud/accounts');
-      if (!accounts?.length) {
-        node.innerHTML = `<div class="rclone-ext">No rclone cloud remotes configured yet. Use the <strong>&#9729;</strong> button on a folder pair to connect a cloud account.</div>`;
-        return;
-      }
-
-      node.innerHTML = `
-        <div class="field-row">
-          <label>Select remote</label>
-          <div style="display:flex;gap:6px">
-            <select id="qRemoteSel" class="select-input" style="flex:1">
-              ${accounts.map((a) => `<option value="${escapeHtml(a.spec)}">${escapeHtml(a.name)} (${escapeHtml(a.type)})</option>`).join('')}
-            </select>
-            <button type="button" class="btn btn-rclone" id="qCheckBtn">Check Quota</button>
-          </div>
-        </div>
-        <div id="qResult" class="rclone-ext" style="margin-top:8px">Click <strong>Check Quota</strong> to run <code>rclone about</code>.</div>
-      `;
-
-      const sel = node.querySelector('#qRemoteSel');
-      const resEl = node.querySelector('#qResult');
-      const run = async () => {
-        resEl.textContent = `Querying ${sel.value}...`;
-        try {
-          const { quota } = await api.get(`/api/cloud/quota?spec=${encodeURIComponent(sel.value)}`);
-          resEl.innerHTML = `
-            <table class="kv-table">
-              <tr><td>Remote</td><td><code>${escapeHtml(quota.spec)}</code></td></tr>
-              <tr><td>Total</td><td>${quota.total !== null ? formatBytes(quota.total) : 'Unlimited / N/A'}</td></tr>
-              <tr><td>Used</td><td>${quota.used !== null ? formatBytes(quota.used) : 'N/A'}</td></tr>
-              <tr><td>Free</td><td>${quota.free !== null ? formatBytes(quota.free) : 'N/A'}</td></tr>
-              <tr><td>Trashed</td><td>${quota.trashed !== null ? formatBytes(quota.trashed) : 'N/A'}</td></tr>
-            </table>`;
-        } catch (err) {
-          resEl.innerHTML = `<span style="color:var(--err-fg)">${escapeHtml(err.message)}</span>`;
-        }
-      };
-      node.querySelector('#qCheckBtn').addEventListener('click', run);
-      run();
-    } catch (err) {
-      node.innerHTML = `<div style="color:var(--err-fg)">${escapeHtml(err.message)}</div>`;
-    }
-  }
-
-  async openStorageDiagnostics() {
-    const node = document.createElement('div');
-    node.innerHTML = `<div>Checking storage roots &amp; permissions...</div>`;
-    openModal({
-      title: 'Local Storage & SD Card Access',
-      icon: 'drive.png',
-      rclone: true,
-      bodyNode: node,
-      buttons: [{ label: 'Close' }],
-    });
-
-    try {
-      const { diagnostics: d } = await api.get('/api/fs/diagnostics');
-      const rows = (d.checks || []).map((c) => `
-        <tr>
-          <td>${escapeHtml(c.label)}<br><code>${escapeHtml(c.path)}</code></td>
-          <td>
-            <span class="status-pill ${c.readable ? 'status-ok' : c.exists ? 'status-warn' : 'status-err'}">
-              ${c.readable ? (c.writable ? 'Read/Write' : 'Read Only') : c.exists ? 'No Permission' : 'Missing'}
-            </span>
-          </td>
-        </tr>`).join('');
-      node.innerHTML = `
-        <div class="rclone-ext" style="margin-bottom:10px">${escapeHtml(d.hint)}</div>
-        <table class="kv-table">
-          <tr><td>Platform</td><td><code>${escapeHtml(d.platform)} (${escapeHtml(d.arch)})${d.isTermux ? ' — Termux' : ''}</code></td></tr>
-          ${rows}
-        </table>`;
-    } catch (err) {
-      node.innerHTML = `<div style="color:var(--err-fg)">${escapeHtml(err.message)}</div>`;
-    }
-  }
-
-  async openRcloneInfo() {
-    const node = document.createElement('div');
-    node.innerHTML = `<div>Querying rclone...</div>`;
-    openModal({
-      title: 'rclone Version & Config Paths Info',
-      icon: 'command_line.png',
-      rclone: true,
-      bodyNode: node,
-      buttons: [{ label: 'Close' }],
-    });
-
-    try {
-      const info = await api.get('/api/cloud/info');
-      node.innerHTML = `
-        <table class="kv-table">
-          <tr><td>Available</td><td><span class="status-pill ${info.version?.available ? 'status-ok' : 'status-err'}">${info.version?.available ? 'Yes' : 'Not Found'}</span></td></tr>
-          <tr><td>Version</td><td><code>${escapeHtml(info.version?.version || 'N/A')}</code></td></tr>
-          <tr><td>Binary</td><td><code>${escapeHtml(info.version?.binary || 'N/A')}</code></td></tr>
-          <tr><td>Config file</td><td><code>${escapeHtml(info.paths?.configFile || 'N/A')}</code></td></tr>
-          <tr><td>Cache dir</td><td><code>${escapeHtml(info.paths?.cacheDir || 'N/A')}</code></td></tr>
-          <tr><td>Temp dir</td><td><code>${escapeHtml(info.paths?.tempDir || 'N/A')}</code></td></tr>
-        </table>`;
-    } catch (err) {
-      node.innerHTML = `<div style="color:var(--err-fg)">${escapeHtml(err.message)}</div>`;
-    }
-  }
-
   // -------------------------------------------------------------------------
-  // Help, About & Phase 3 / Phase 4 Placeholder Hooks
+  // Help, About & Settings Dialogs
   // -------------------------------------------------------------------------
   openHelpModal() {
     openModal({
@@ -1285,6 +1182,57 @@ class MainDialog {
     });
   }
 
+  // Native SyncConfirmationDlgGenerated
+  openSyncConfirmDialog(stats) {
+    return new Promise((resolve) => {
+      let settled = false;
+      const node = document.createElement('div');
+      const colHtml = (icon, val, label) => `
+        <div class="stat-col${val === 0 || val === '0 B' ? ' is-zero' : ''}" title="${escapeHtml(label)}">
+          <img src="${iconUrl(icon)}" alt="">
+          <span>${escapeHtml(String(val))}</span>
+        </div>`;
+      node.innerHTML = `
+        <p style="margin:0 0 6px;line-height:1.45">Start synchronization with the following changes?</p>
+        <div class="ffs-sync-confirm-stats">
+          ${colHtml('so_delete_left_sicon.png', stats.deleteLeft, 'Delete left')}
+          ${colHtml('so_update_left_sicon.png', stats.updateLeft, 'Update left')}
+          ${colHtml('so_create_left_sicon.png', stats.createLeft, 'Create left')}
+          ${colHtml('data.png', formatBytes(stats.totalBytes), 'Total bytes to copy')}
+          ${colHtml('so_create_right_sicon.png', stats.createRight, 'Create right')}
+          ${colHtml('so_update_right_sicon.png', stats.updateRight, 'Update right')}
+          ${colHtml('so_delete_right_sicon.png', stats.deleteRight, 'Delete right')}
+        </div>
+        <label class="ffs-cs-chk"><input type="checkbox" id="scDontShowAgain"> Don't show this dialog again</label>
+      `;
+
+      const finish = async (val, h) => {
+        if (settled) return;
+        settled = true;
+        if (val && node.querySelector('#scDontShowAgain').checked) {
+          this.globalCfg.confirmDlgs = this.globalCfg.confirmDlgs || {};
+          this.globalCfg.confirmDlgs.confirmSyncStart = false;
+          await api.put('/api/config', { config: { confirmDlgs: this.globalCfg.confirmDlgs } }).catch(() => {});
+        }
+        h.close();
+        resolve(val);
+      };
+
+      openModal({
+        title: 'Start Synchronization?',
+        icon: 'start_sync.png',
+        size: 'narrow',
+        bodyNode: node,
+        buttons: [
+          { label: 'Start', className: 'btn-primary', onClick: (h) => finish(true, h) },
+          { label: 'Cancel', onClick: (h) => finish(false, h) },
+        ],
+        onClose: () => { if (!settled) { settled = true; resolve(false); } },
+      });
+    });
+  }
+
+  // Native AboutDlgGenerated (zero Donation/activation nagging)
   openAboutModal() {
     openModal({
       title: 'About MuthuFileSync',
@@ -1295,26 +1243,33 @@ class MainDialog {
           <img src="${iconUrl('FreeFileSync.png')}" alt="" style="width:56px;height:56px;margin-bottom:8px">
           <h2 style="margin:0 0 4px">MuthuFileSync</h2>
           <div style="color:var(--fg-muted);font-size:12.5px;margin-bottom:10px">
-            Version <strong>${escapeHtml(this.version.displayVersion || '1.0.0')}</strong>
+            Version <strong>${escapeHtml(this.version.appVersion || '1.0.0')}</strong> (Base FreeFileSync <strong>${escapeHtml(this.version.baseFfsVersion || '14.14')}</strong>)
           </div>
-          <div class="rclone-ext" style="text-align:left;font-size:12px">
-            Zero-dependency Node.js + Vanilla Web UI port modeled 1:1 on FreeFileSync <strong>${escapeHtml(this.version.baseFfsVersion || '14.14')}</strong>, powered by <code>rclone</code>.<br>
-            All Edition features unlocked (parallel ops, portable config, Own SMTP Server).
-          </div>
+          <p style="margin:0;font-size:12px;color:var(--fg-muted);line-height:1.5">
+            Zero-dependency Node.js + Vanilla Web UI port powered by <code>rclone</code>.<br>
+            Portable config, parallel file operations (1–32), and Own SMTP Server are all unlocked and free.
+          </p>
         </div>`,
       buttons: [{ label: 'OK', className: 'btn-primary' }],
     });
   }
 
-  openSettingsPlaceholder(tab = 'cmp', pairIndex = null) {
-    const labels = { cmp: 'Comparison Settings (F6)', filter: 'Filter Settings (F7)', sync: 'Synchronization Settings (F8)' };
-    openModal({
-      title: `${labels[tab] || 'Settings'}${pairIndex !== null ? ` — Pair #${pairIndex + 1}` : ''}`,
-      icon: tab === 'cmp' ? 'options_compare.png' : tab === 'filter' ? 'options_filter.png' : 'options_sync.png',
-      size: 'narrow',
-      bodyHtml: `<p style="margin:0;line-height:1.5">The full 1:1 <strong>${escapeHtml(labels[tab])}</strong> dialog (<code>src/ui/js/sync_cfg.js</code>) mounts here in <strong>Phase 3</strong>.<br><br>You can already use the split dropdown arrows (<code>&#9662;</code>) on the toolbar to switch Compare variant and Sync mode right now.</p>`,
-      buttons: [{ label: 'OK', className: 'btn-primary' }],
+  async openSettingsPlaceholder(tab = 'cmp', pairIndex = -1) {
+    const updated = await openSyncConfigDialog({
+      mainCfg: this.mainCfg,
+      globalCfg: this.globalCfg,
+      platform: this.platform,
+      initialTab: tab,
+      initialPairIndex: pairIndex === null ? -1 : pairIndex,
+      notes: this.globalCfg?.notes || '',
+      onSaveNotes: (n) => { if (this.globalCfg) this.globalCfg.notes = n; },
     });
+    if (!updated) return;
+    this.mainCfg = updated;
+    this._updateVariantLabels();
+    this.folderSelector.render(this.mainCfg);
+    this.refreshDerivedStats();
+    toast('Settings saved.', 'ok');
   }
 
   async openCloudSetupPlaceholder(pairIdx, side, currentVal) {
@@ -1340,14 +1295,19 @@ class MainDialog {
     toast(`Selected cloud path: ${res.spec}`, 'rc');
   }
 
-  openOptionsPlaceholder() {
-    openModal({
-      title: 'Options',
-      icon: 'settings.png',
-      size: 'narrow',
-      bodyHtml: `<p style="margin:0;line-height:1.5">The full <strong>Tools → Options</strong> dialog (<code>src/ui/js/options_dlg.js</code>) including sounds, default log folder, confirmation toggles, and <strong>Own SMTP Server</strong> settings mounts here in <strong>Phase 4</strong>.</p>`,
-      buttons: [{ label: 'OK', className: 'btn-primary' }],
+  async openOptionsPlaceholder() {
+    const updated = await openOptionsDialog({
+      globalCfg: this.globalCfg,
+      platform: this.platform,
+      onApply: (cfg) => {
+        this.globalCfg = cfg;
+        this.applyTheme(cfg.appColorTheme || 'System');
+      },
     });
+    if (updated) {
+      this.globalCfg = updated;
+      this.applyTheme(updated.appColorTheme || 'System');
+    }
   }
 }
 

@@ -1,0 +1,57 @@
+# MuthuFileSync
+
+A **zero-dependency Node.js + Vanilla Web UI** 1:1 port modeled on **FreeFileSync 14.14**, powered by **`rclone`**, running identically on **Windows 10/11** and **Android (Termux)**.
+
+## Features
+- **1:1 FreeFileSync 14.14 UI:**
+  - Main window with `File`, `Actions`, `Tools`, `Help` menus, 3-group toolbar (`Compare (F5)`, split `F6`/`F7`/`F8`, `Synchronize (F9)`), `Folder Pairs`, `Configuration` & `Overview` sidebar (collapsible with `×`, restorable from `Tools` or left-edge tab), `TripleSplitter` 3-pane comparison grid with full-height vertical sash rails, dynamic `Select view` footer, and recessed vertical `Statistics` panel.
+  - **`Access Online Storage (☁)`:** Native `Google Drive`, `SFTP`, and `FTP` tabs + isolated cyan 4th tab **`More Clouds`** discovering all `rclone config providers` dynamically (OneDrive, Dropbox, MEGA, WebDAV, S3, pCloud, Box, etc.), with live OAuth login link popup and Cloud Folder Picker (`+ New Folder`).
+  - **F6 / F7 / F8 Settings (`ConfigDlg`):** Per-pair overrides, Time+Size / File Content (MD5) / Size comparison, symlink handling, ignore time shift, ignore errors & auto-retry, include/exclude/size/time filters, Two-way / Mirror / Update / Custom directions, Recycle Bin / Permanent / Versioning (`Replace`, `Time stamp [Folder]`, `Time stamp [File]`, retention limits), local/cloud log override, post-sync command, and notes.
+  - **Tools → Options (`OptionsDlg`):** Fail-safe atomic copy, file time tolerance, System/Light/Dark themes, confirmation & warning dialog toggles, default log folder (Local & Cloud HTML/Text + max-age cleanup), and `.wav` notification sounds with preview playback.
+- **All Edition Features Unlocked & Free:**
+  - Parallel file operations (`1–32`) per device (`rclone --transfers` / `--checkers`).
+  - Portable `config.json`, `Profiles/`, and `Logs/` stored right beside the app.
+  - **Own SMTP Server:** Zero-dependency `node:net` / `node:tls` SMTP client (`STARTTLS`, `SMTPS`, `AUTH PLAIN`/`LOGIN`) with **Send Test Email** (`POST /api/smtp/test`).
+- **Isolated Cyan `[Rclone]` Menu:**
+  - `Rclone Transfer & Safety Settings...` (delete safety lock threshold, `--modify-window`, `--transfers`, `--checkers`, extra CLI args).
+  - `SMTP Email Server Settings...`
+  - `First Sync / Resync Baseline (Two-way)` (`rclone bisync --resync`).
+  - `Check Cloud Quota (rclone about)`.
+  - `Local Storage & SD Card Access` (Android/Termux diagnostics).
+  - `rclone Version & Config Paths Info`.
+- **Official Assets:** Reads `Resources/Icons.zip` directly into RAM via `node:zlib` (zero disk extraction) and auto-creates `Resources/.nomedia` to keep Android Gallery clean.
+
+## Prerequisites
+- **Node.js 18+** (native ES Modules, zero `npm install` required)
+- **`rclone`** available on `PATH` (or `C:\rclone\rclone.exe` on Windows / `pkg install rclone` on Termux)
+
+## Windows 10/11 Launch
+Run directly from source:
+```powershell
+node src/application.mjs
+```
+Or build the portable distribution and double-click `MuthuFileSync.bat`:
+```powershell
+node scripts/build.mjs
+```
+On Windows, `MuthuFileSync` opens in Chrome/Edge `--app` desktop window mode automatically (with `cmd start` / `rundll32` fallback), uses the native Windows `FolderBrowserDialog`, and supports the Windows OS Recycle Bin.
+
+## Android (Termux) Setup
+```bash
+pkg update && pkg install nodejs rclone
+termux-setup-storage
+cd "dist/Muthu File Sync"
+bash install-termux-shortcut.sh
+node src/application.mjs
+```
+Termux opens the UI via `termux-open-url`. On Android, `Browse` opens the built-in Local Folder Browser with `Internal Storage`, `SD Card`, and `Termux Home` root switchers, and the viewport tracks `window.visualViewport.height` (`--app-h`) across Portrait and Landscape with zero bottom gap or footer clipping.
+
+## Security
+- HTTP server binds strictly to **`127.0.0.1`** (default port `8787`, override with `--port=XXXX` or `PORT`).
+- Every `/api/*` endpoint requires the per-session **`X-MFS-Token`** header (checked via `crypto.timingSafeEqual`).
+
+## Build Portable Distribution
+```bash
+node scripts/build.mjs
+```
+Outputs a clean standalone folder at `dist/Muthu File Sync/` containing only `src/`, required `Resources/` assets (excluding `reference/`, `Gtk3Styles*.css`, and `cacert.pem`), `Logs/`, `Profiles/`, `MuthuFileSync.bat`, and `install-termux-shortcut.sh`.

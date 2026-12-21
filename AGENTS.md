@@ -56,7 +56,11 @@ Map upstream C++ files to lowercase `src/` using `.mjs` for Node.js backend and 
 - `src/ui/index.html` + `src/ui/styles/` (`theme.css`, `layout.css`, `modals.css`)
 - `src/ui/js/` (`shared.js`, `main_dlg.js`, `cfg_grid.js`, `tree_grid.js`, `file_grid.js`, `folder_selector.js`, `sync_cfg.js`, `cloud_setup.js`, `options_dlg.js`, `progress_indicator.js`, `log_panel.js`)
 - `scripts/build.mjs` (`Makefile` equivalent — builds clean `dist/Muthu File Sync/` without `reference/`, copying only needed `Resources/` assets, plus `MuthuFileSync.bat` & `install-termux-shortcut.sh`)
-
+- **Strict Extension Isolation (UI & Code Separation):**
+  - Keep ALL native FreeFileSync screens/dialogs 1:1 clean. NEVER mix custom features (`rclone` extras, `Own SMTP`, diagnostics, etc.) directly into native forms or tabs.
+  - **UI:** Expose custom features ONLY via a dedicated menu/tab entry (e.g., top `Rclone` menu, `More Clouds` tab, or a single isolated button) that opens its **own separate popup modal** when clicked.
+  - **Code:** Place custom feature logic and styles in **separate dedicated files** (e.g., `src/ui/js/extensions_*.js`, `src/ui/styles/extensions.css`) rather than bloating native files. Inside native files, add only minimal marked hook calls (`// [MFS-EXT] ...`) so upstream FreeFileSync upgrades and future edits stay conflict-free.
+  
 ## 5. UI Purity & Cyan `[rclone]` Visual Distinction System
 - Keep `File`, `Actions`, `Tools`, `Help` top menus 1:1 with FreeFileSync (including official icons from `Icons.zip`).
 - Add ONE dedicated **`Rclone`** top menu styled with the cyan accent so extra backend tools NEVER disturb FreeFileSync's native UI:

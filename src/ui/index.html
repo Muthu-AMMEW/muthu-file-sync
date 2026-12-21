@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="/styles/theme.css">
   <link rel="stylesheet" href="/styles/layout.css">
   <link rel="stylesheet" href="/styles/modals.css">
+  <link rel="stylesheet" href="/styles/extensions.css">
 </head>
 <body>
   <div id="app" class="app">
@@ -76,6 +77,17 @@
             <span>Rclone</span>
           </button>
           <div class="menu-dropdown menu-dropdown-rclone" role="menu">
+            <button type="button" class="menu-item" data-action="rclone-settings">
+              <img src="/resources/icons/settings.png" alt="">
+              <span>Rclone Transfer &amp; Safety Settings...</span>
+              <span class="rc-tag">rclone</span>
+            </button>
+            <button type="button" class="menu-item" data-action="ext-smtp">
+              <img src="/resources/icons/email.png" alt="">
+              <span>SMTP Email Server Settings...</span>
+              <span class="rc-tag">SMTP</span>
+            </button>
+            <div class="menu-sep"></div>
             <button type="button" class="menu-item" data-action="rclone-resync">
               <img src="/resources/icons/sync_twoway.png" alt="">
               <span>First Sync / Resync Baseline (Two-way)</span>

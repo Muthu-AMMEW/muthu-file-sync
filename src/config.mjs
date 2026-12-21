@@ -5,7 +5,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { GLOBAL_CONFIG_PATH, PROFILES_DIR, ensureDirSync, getLogFolderDefaultPath } from './mfs_paths.mjs';
+import { GLOBAL_CONFIG_PATH, IS_WINDOWS, PROFILES_DIR, ensureDirSync, getLogFolderDefaultPath } from './mfs_paths.mjs';
 import { FAT_FILE_TIME_PRECISION_SEC, clampInt, safeJsonParse, sanitizeFileName } from './base_tools.mjs';
 import { BASE_FFS_VERSION } from './version.mjs';
 
@@ -223,6 +223,19 @@ export function createDefaultSmtpConfig() {
   };
 }
 
+export function getDefaultExternalApps() {
+  if (IS_WINDOWS) {
+    return [
+      { description: 'Show in Explorer', cmdLine: 'explorer.exe /select, "%local_path%"' },
+      { description: 'Open with default application', cmdLine: '"%local_path%"' },
+    ];
+  }
+  return [
+    { description: 'Show in file manager', cmdLine: 'xdg-open "$(dirname %local_path%)"' },
+    { description: 'Open with default application', cmdLine: 'xdg-open %local_path%' },
+  ];
+}
+
 export function createDefaultGlobalConfig() {
   return {
     schemaVersion: 1,
@@ -315,6 +328,7 @@ export function createDefaultGlobalConfig() {
     emailHistoryMax: 10,
     commandHistory: [],
     commandHistoryMax: 10,
+    externalApps: getDefaultExternalApps(),
     // MuthuFileSync Own SMTP Server settings (unlocked!)
     smtp: createDefaultSmtpConfig(),
     // Current active workspace config (clean empty pair — no forced defaults)
@@ -373,6 +387,9 @@ export function sanitizeGlobalConfig(cfg) {
     merged.smtp = deepMerge(createDefaultSmtpConfig(), merged.smtp);
     merged.smtp.port = clampInt(merged.smtp.port, 1, 65535, 587);
     merged.smtp.timeoutMs = clampInt(merged.smtp.timeoutMs, 1000, 120000, 15000);
+  }
+  if (!Array.isArray(merged.externalApps)) {
+    merged.externalApps = getDefaultExternalApps();
   }
   if (!merged.logFolderPhrase) {
     merged.logFolderPhrase = getLogFolderDefaultPath();
