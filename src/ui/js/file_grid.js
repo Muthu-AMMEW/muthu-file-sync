@@ -262,11 +262,14 @@ export class FileGrid {
 
       div.querySelector('.g-center').addEventListener('click', (e) => {
         if (e.target === chk) return;
-        this._openRowActionMenu(e, row);
+        this._openRowActionMenu(e, row, row.left ? 'left' : 'right');
       });
       div.addEventListener('contextmenu', (e) => {
         e.preventDefault();
-        this._openRowActionMenu(e, row);
+        const clickedRight = Boolean(e.target.closest('.g-right'));
+        const clickedLeft = Boolean(e.target.closest('.g-left'));
+        const side = clickedRight ? 'right' : clickedLeft ? 'left' : (row.left ? 'left' : 'right');
+        this._openRowActionMenu(e, row, side);
       });
 
       frag.appendChild(div);
@@ -275,8 +278,8 @@ export class FileGrid {
     host.appendChild(frag);
   }
 
-  // Exact MainDialog::onGridContextRim entries
-  _openRowActionMenu(event, row) {
+  // Exact MainDialog::onGridContextRim entries + Customize context menu externalApps
+  _openRowActionMenu(event, row, preferredSide = 'left') {
     const setAct = (action) => {
       row.action = action;
       row.excluded = false;
@@ -312,6 +315,22 @@ export class FileGrid {
       disabled: !row.selected || row.action === 'SO_EQUAL' || row.action === 'SO_DO_NOTHING',
       onClick: () => this.cb.onSyncSelection?.([row]),
     });
+
+    const extApps = this.cb.getExternalApps?.() || [];
+    const targetSide = (preferredSide === 'right' && row.right) ? 'right' : (row.left ? 'left' : (row.right ? 'right' : null));
+    if (extApps.length > 0) {
+      items.push({ separator: true });
+      extApps.forEach((app, idx) => {
+        const label = String(app?.description || '').trim() || String(app?.cmdLine || '').trim();
+        if (!label) return;
+        items.push({
+          label,
+          icon: idx === 0 ? 'file_manager.png' : 'command_line.png',
+          disabled: !targetSide,
+          onClick: () => this.cb.onRunExternalApp?.(idx, row, targetSide),
+        });
+      });
+    }
     openContextMenu(event, items);
   }
 }

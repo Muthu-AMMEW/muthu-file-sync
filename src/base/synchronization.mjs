@@ -87,7 +87,7 @@ async function copyFileAny(srcSpec, dstSpec, { failSafeFileCopy = true, extraArg
 
   if (failSafeFileCopy !== false) {
     const rand = crypto.randomBytes(4).toString('hex');
-    const tmpPath = `${dstSpec}.${rand}.mfs_tmp`;
+    const tmpPath = `${dstSpec}.${rand}.ffs_tmp`;
     try {
       fs.copyFileSync(srcSpec, tmpPath);
       fs.utimesSync(tmpPath, srcStat.atime, srcStat.mtime);
@@ -111,7 +111,10 @@ async function deleteItemAny(targetSpec, relPath, isDir, syncCfg, syncTimestamp,
   const deletion = syncCfg.deletionVariant || DeletionVariant.recycler;
   const isCloud = isCloudSpec(targetSpec);
 
-  if (deletion === DeletionVariant.versioning && syncCfg.versioningFolderPhrase) {
+  if (deletion === DeletionVariant.versioning) {
+    if (!String(syncCfg.versioningFolderPhrase || '').trim()) {
+      throw new Error(`Versioning folder is not configured; refusing to permanently delete "${relPath}".`);
+    }
     if (!isDir) {
       await moveFileToVersioning({
         sourceSpec: targetSpec,
@@ -152,8 +155,14 @@ async function deleteItemAny(targetSpec, relPath, isDir, syncCfg, syncTimestamp,
   }
 }
 
-async function backupBeforeOverwrite(targetSpec, relPath, syncCfg, syncTimestamp, { extraArgs = [] } = {}) {
-  if (syncCfg.deletionVariant !== DeletionVariant.versioning || !syncCfg.versioningFolderPhrase) return;
+async function backupBeforeOverwrite(targetSpec, relPath, syncCfg, syncTimestamp, { extraArgs = [], onWarn } = {}) {
+  if (syncCfg.deletionVariant !== DeletionVariant.versioning) return;
+  if (!String(syncCfg.versioningFolderPhrase || '').trim()) {
+    const msg = `Versioning backup skipped for "${relPath}": versioning folder is not configured.`;
+    if (onWarn) onWarn(msg);
+    else statusHandler.log('warning', msg);
+    return;
+  }
   const exists = isCloudSpec(targetSpec) ? true : fs.existsSync(targetSpec);
   if (!exists) return;
   await moveFileToVersioning({
@@ -164,7 +173,9 @@ async function backupBeforeOverwrite(targetSpec, relPath, syncCfg, syncTimestamp
     syncTimestamp,
     extraArgs,
   }).catch((err) => {
-    statusHandler.log('warning', `Versioning backup skipped for "${relPath}": ${err.message}`);
+    const msg = `Versioning backup skipped for "${relPath}": ${err.message}`;
+    if (onWarn) onWarn(msg);
+    else statusHandler.log('warning', msg);
   });
 }
 
@@ -402,11 +413,17 @@ export async function syncFromComparisonRows({
           }
           log('success', `Created left: ${row.relPath}`);
         } else if (row.action === SyncOperation.OVERWRITE_RIGHT) {
-          await backupBeforeOverwrite(rTarget, row.relPath, syncCfg, syncTimestamp, { extraArgs: targetedRcloneArgs });
+          await backupBeforeOverwrite(rTarget, row.relPath, syncCfg, syncTimestamp, {
+            extraArgs: targetedRcloneArgs,
+            onWarn: (msg) => { warnCount++; log('warning', msg); },
+          });
           await copyFileAny(lTarget, rTarget, { failSafeFileCopy, extraArgs: targetedRcloneArgs });
           log('success', `Updated right: ${row.relPath}`);
         } else if (row.action === SyncOperation.OVERWRITE_LEFT) {
-          await backupBeforeOverwrite(lTarget, row.relPath, syncCfg, syncTimestamp, { extraArgs: targetedRcloneArgs });
+          await backupBeforeOverwrite(lTarget, row.relPath, syncCfg, syncTimestamp, {
+            extraArgs: targetedRcloneArgs,
+            onWarn: (msg) => { warnCount++; log('warning', msg); },
+          });
           await copyFileAny(rTarget, lTarget, { failSafeFileCopy, extraArgs: targetedRcloneArgs });
           log('success', `Updated left: ${row.relPath}`);
         } else if (row.action === SyncOperation.DELETE_RIGHT) {

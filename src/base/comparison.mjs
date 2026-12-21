@@ -8,7 +8,7 @@ import path from 'node:path';
 import { BASELINE_DIR, ensureDirSync } from '../mfs_paths.mjs';
 import { hashPairKey, normalizeSlashes, parseIsoTimeMs, safeJsonParse } from '../base_tools.mjs';
 import { isCloudSpec } from '../afs/abstract.mjs';
-import { rcloneBisync, rcloneLsJson } from '../afs/rclone.mjs';
+import { rcloneBisync, rcloneLsJson, splitExtraArgs } from '../afs/rclone.mjs';
 import { CompareVariant, SymLinkHandling } from '../config.mjs';
 import { buildRcloneFilterArgs, combineFilters, createFilterMatcher } from './path_filter.mjs';
 import { determineRowAction, getSyncVariant, computeComparisonStats } from './algorithm.mjs';
@@ -343,6 +343,7 @@ export async function compareAllPairs(mainCfg, globalCfg = {}) {
   }
 
   const timeToleranceSec = globalCfg.fileTimeTolerance ?? 2;
+  const extraArgs = splitExtraArgs(mainCfg.rcloneExtraArgs);
   const pairResults = [];
   const allRows = [];
 
@@ -372,6 +373,7 @@ export async function compareAllPairs(mainCfg, globalCfg = {}) {
           compareVar,
           handleSymlinks: cmpCfg.handleSymlinks || SymLinkHandling.exclude,
           matcher,
+          extraArgs,
           onProgress: (count, rel) => statusHandler.update({
             currentItem: `L: ${rel}`,
             itemsProcessed: count,
@@ -381,6 +383,7 @@ export async function compareAllPairs(mainCfg, globalCfg = {}) {
           compareVar,
           handleSymlinks: cmpCfg.handleSymlinks || SymLinkHandling.exclude,
           matcher,
+          extraArgs,
           onProgress: (count, rel) => statusHandler.update({
             currentItem: `R: ${rel}`,
             itemsProcessed: count,

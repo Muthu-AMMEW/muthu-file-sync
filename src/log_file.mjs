@@ -150,6 +150,10 @@ export async function saveLogFile({
   return { location: fullPath, fileName, isCloud: false, content };
 }
 
+function isGeneratedLogFileName(name) {
+  return /\d{4}-\d{2}-\d{2}\s+\d{6}(?:\s+\[[^\]]+\])?\.(?:html|log)$/i.test(String(name || ''));
+}
+
 export function cleanupLocalLogs(folderPath, maxAgeDays, keepFileName = '') {
   if (!maxAgeDays || maxAgeDays <= 0 || !fs.existsSync(folderPath)) return 0;
   const cutoff = Date.now() - maxAgeDays * 86400 * 1000;
@@ -157,7 +161,7 @@ export function cleanupLocalLogs(folderPath, maxAgeDays, keepFileName = '') {
   for (const ent of fs.readdirSync(folderPath, { withFileTypes: true })) {
     if (!ent.isFile()) continue;
     if (ent.name === keepFileName) continue;
-    if (!/\.(html|log|txt)$/i.test(ent.name)) continue;
+    if (!isGeneratedLogFileName(ent.name)) continue;
     const full = path.join(folderPath, ent.name);
     try {
       const stat = fs.statSync(full);
@@ -180,7 +184,7 @@ export async function cleanupCloudLogs(folderSpec, maxAgeDays, keepFileName = ''
   for (const item of items) {
     const name = item.Name || item.Path;
     if (!name || name === keepFileName) continue;
-    if (!/\.(html|log|txt)$/i.test(name)) continue;
+    if (!isGeneratedLogFileName(name)) continue;
     const modMs = item.ModTime ? Date.parse(item.ModTime) : 0;
     if (modMs > 0 && modMs < cutoff) {
       await rcloneDeleteFile(joinSpec(folderSpec, name)).catch(() => {});

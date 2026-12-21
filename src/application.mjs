@@ -2,6 +2,7 @@
 // Mirrors FreeFileSync/Source/application.cpp
 // Security: binds strictly to 127.0.0.1 and requires per-session X-MFS-Token on all /api/* endpoints.
 
+import { exec } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -9,6 +10,8 @@ import path from 'node:path';
 import { URL, fileURLToPath } from 'node:url';
 
 import { APP_DISPLAY_NAME, APP_NAME, BASE_FFS_VERSION, getVersionInfo } from './version.mjs';
+import { isCloudSpec } from './afs/abstract.mjs';
+import { expandPathMacros } from './base_tools.mjs';
 import {
   LOGS_DIR,
   UI_DIR,
@@ -123,6 +126,28 @@ function sendJson(res, statusCode, payload) {
 
 function sendError(res, statusCode, message, extra = {}) {
   sendJson(res, statusCode, { ok: false, error: String(message || 'Internal error'), ...extra });
+}
+
+function isPlainObject(val) {
+  return Boolean(val) && typeof val === 'object' && !Array.isArray(val);
+}
+
+function deepMergeConfig(target, source) {
+  if (!isPlainObject(source)) return source !== undefined ? source : target;
+  const out = isPlainObject(target) ? { ...target } : {};
+  for (const [key, val] of Object.entries(source)) {
+    if (val === undefined) continue;
+    if (Array.isArray(val)) {
+      out[key] = val.slice();
+    } else if (isPlainObject(val) && isPlainObject(out[key])) {
+      out[key] = deepMergeConfig(out[key], val);
+    } else if (isPlainObject(val)) {
+      out[key] = deepMergeConfig({}, val);
+    } else {
+      out[key] = val;
+    }
+  }
+  return out;
 }
 
 function readJsonBody(req, limitBytes = 20 * 1024 * 1024) {
@@ -308,7 +333,8 @@ async function handleApi(req, res, urlObj) {
     if (method === 'PUT' && pathname === '/api/config') {
       const body = await readJsonBody(req);
       const current = readGlobalConfig();
-      const merged = { ...current, ...(body.config || body) };
+      const incoming = body.config || body;
+      const merged = deepMergeConfig(current, incoming);
       const saved = writeGlobalConfig(merged);
       return sendJson(res, 200, { ok: true, config: saved });
     }
@@ -475,6 +501,45 @@ async function handleApi(req, res, urlObj) {
       const body = await readJsonBody(req);
       if (!body.path) return sendError(res, 400, 'path is required');
       return sendJson(res, 200, { ok: true, opened: openInFileManager(body.path) });
+    }
+
+    if (method === 'POST' && pathname === '/api/fs/external-app') {
+      const body = await readJsonBody(req);
+      const apps = readGlobalConfig().externalApps || [];
+      const appIndex = parseInt(body.appIndex, 10);
+      if (!Number.isInteger(appIndex) || appIndex < 0 || appIndex >= apps.length) {
+        return sendError(res, 400, 'Invalid external app index');
+      }
+      const app = apps[appIndex];
+      const cmdTemplate = String(app?.cmdLine || '').trim();
+      const itemPath = String(body.itemPath || '').trim();
+      if (!cmdTemplate || !itemPath) {
+        return sendError(res, 400, 'Command line and itemPath are required');
+      }
+      const isCloud = isCloudSpec(itemPath);
+      if (isCloud && /%local_path%/i.test(cmdTemplate)) {
+        return sendError(res, 400, 'Cannot expand %local_path% for cloud items without a local download.');
+      }
+      const normCloud = itemPath.replace(/\\/g, '/');
+      const colonIdx = normCloud.indexOf(':');
+      const itemName = isCloud
+        ? path.posix.basename(normCloud.slice(colonIdx + 1))
+        : path.basename(itemPath);
+      const parentPath = isCloud
+        ? (normCloud.slice(colonIdx + 1).includes('/')
+            ? `${normCloud.slice(0, colonIdx + 1)}${path.posix.dirname(normCloud.slice(colonIdx + 1))}`
+            : normCloud.slice(0, colonIdx + 1))
+        : path.dirname(itemPath);
+      const cmdLine = expandPathMacros(cmdTemplate, {
+        item_path: itemPath,
+        local_path: isCloud ? itemPath : path.resolve(itemPath),
+        item_name: itemName,
+        parent_path: parentPath,
+      });
+      const child = exec(cmdLine, { windowsHide: false });
+      child.on('error', () => {});
+      child.unref();
+      return sendJson(res, 200, { ok: true, description: app.description || cmdTemplate, cmdLine });
     }
 
     if (method === 'GET' && pathname === '/api/fs/stat') {

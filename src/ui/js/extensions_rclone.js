@@ -85,8 +85,9 @@ export function openRcloneSettingsDialog(mainCfg, { onSave } = {}) {
             rcloneExtraArgs: node.querySelector('#rcExtraArgs').value.trim(),
           };
           try {
+            const nextCfg = { ...mainCfg, ...patch };
+            const res = await api.put('/api/config', { config: { activeConfig: nextCfg } });
             Object.assign(mainCfg, patch);
-            const res = await api.put('/api/config', { config: { activeConfig: mainCfg } });
             if (typeof onSave === 'function') onSave(res.config?.activeConfig || mainCfg);
             toast('Saved rclone transfer & safety settings.', 'rc');
             h.close();

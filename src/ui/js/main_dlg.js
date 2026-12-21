@@ -196,6 +196,8 @@ class MainDialog {
         onRowChanged: () => this.refreshDerivedStats(),
         onFilterPhrase: (relPath, include) => this.addFilterPhrase(relPath, include),
         onSyncSelection: (subset) => this.runSync(subset),
+        getExternalApps: () => this.globalCfg?.externalApps || [],
+        onRunExternalApp: (appIndex, row, side) => this.runExternalApp(appIndex, row, side),
         onSetViewMode: (mode) => {
           this.viewMode = mode;
           this.fileGrid.setViewMode(mode);
@@ -484,6 +486,23 @@ class MainDialog {
     this.mainCfg.globalFilter[key] = cur && cur !== '*' ? `${cur}\n${phrase}` : phrase;
     this.persistActiveConfig();
     toast(`${include ? 'Included' : 'Excluded'}: ${phrase}`, 'info');
+  }
+
+  async runExternalApp(appIndex, row, side) {
+    const pairs = [this.mainCfg?.firstPair, ...(this.mainCfg?.additionalPairs || [])];
+    const pair = pairs[row.pairIndex];
+    if (!pair) return toast('Folder pair not found for this item.', 'err');
+    const rootSpec = String(side === 'right' ? pair.folderPathPhraseRight : pair.folderPathPhraseLeft || '').trim();
+    if (!rootSpec) return toast('Target folder path is empty.', 'err');
+    const rel = String(row.relPath || '').replace(/^[/\\]+/, '');
+    const itemPath = isCloudSpec(rootSpec)
+      ? `${rootSpec.replace(/\/+$/, '')}${rootSpec.endsWith(':') ? '' : '/'}${rel.replace(/\\/g, '/')}`
+      : `${rootSpec.replace(/[/\\]+$/, '')}${this.platform?.isWindows ? '\\' : '/'}${this.platform?.isWindows ? rel.replace(/\//g, '\\') : rel.replace(/\\/g, '/')}`;
+    try {
+      await api.post('/api/fs/external-app', { appIndex, itemPath, side });
+    } catch (err) {
+      toast(err.message, 'err');
+    }
   }
 
   setCompareVariant(compareVar) {

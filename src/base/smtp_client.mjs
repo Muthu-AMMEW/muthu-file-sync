@@ -20,7 +20,12 @@ function dotStuff(body) {
 
 function buildMimeMessage({ from, fromName, to, subject, text, html }) {
   const boundary = `----=_MFS_${crypto.randomBytes(8).toString('hex')}`;
-  const fromHeader = fromName ? `"${fromName.replace(/"/g, '\\"')}" <${from}>` : `<${from}>`;
+  const encodedFromName = fromName ? encodeHeader(fromName) : '';
+  const fromHeader = encodedFromName
+    ? (/^[\x20-\x7e]*$/.test(fromName)
+        ? `"${fromName.replace(/"/g, '\\"')}" <${from}>`
+        : `${encodedFromName} <${from}>`)
+    : `<${from}>`;
   const headers = [
     `From: ${fromHeader}`,
     `To: ${to.map((a) => `<${a}>`).join(', ')}`,
