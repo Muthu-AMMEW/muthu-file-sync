@@ -63,6 +63,7 @@ function suggestRemoteName(base, accounts = []) {
   return `${base}_${Date.now()}`;
 }
 
+// [MFS-EXT:START gdrive-credentials-popup] DO NOT DELETE/OVERWRITE during FreeFileSync upgrade
 // ---------------------------------------------------------------------------
 // Google Drive Credentials Popup (rclone client_id / client_secret / scope)
 // Used by BOTH the native "Google Drive" tab and "More Clouds" tab so the
@@ -179,6 +180,9 @@ export function openGoogleDriveAddDialog({ accounts = [], defaultName = '' } = {
   });
 }
 
+// [MFS-EXT:END gdrive-credentials-popup]
+
+// [MFS-EXT:START oauth-wait-popup] DO NOT DELETE/OVERWRITE during FreeFileSync upgrade
 // ---------------------------------------------------------------------------
 // Temporary OAuth Progress Popup (shown ONLY while Add Connection OAuth runs!)
 // ---------------------------------------------------------------------------
@@ -266,6 +270,7 @@ function openOAuthWaitModal(remoteName, { icon = 'google_drive.png', onCancel } 
     },
   };
 }
+// [MFS-EXT:END oauth-wait-popup]
 
 // ---------------------------------------------------------------------------
 // 1:1 AbstractFolderPickerGenerated — Cloud Folder Picker Modal
@@ -462,11 +467,13 @@ export async function openCloudSetupDialog({
             <button type="button" class="ffs-cs-tab" data-tab="ftp">
               <span>FTP</span>
             </button>
+            <!-- [MFS-EXT:START more-clouds-tab] DO NOT DELETE/OVERWRITE during FreeFileSync upgrade -->
             <button type="button" class="ffs-cs-tab ffs-cs-tab-more" data-tab="more">
               <img src="${iconUrl('cloud_small.png')}" alt="">
               <span>More Clouds</span>
               <span class="rc-tag">rclone</span>
             </button>
+            <!-- [MFS-EXT:END more-clouds-tab] -->
           </div>
         </div>
       </div>
@@ -546,7 +553,7 @@ export async function openCloudSetupDialog({
           </div>
         </div>
 
-        <!-- 4. Strictly Isolated More Clouds Tab (cyan rclone) -->
+        <!-- [MFS-EXT:START more-clouds-pane] Strictly isolated More Clouds Tab — DO NOT DELETE/OVERWRITE during FreeFileSync upgrade -->
         <div class="ffs-cs-more" id="csPaneMore" hidden>
           <div class="ffs-cs-more-grid">
             <div class="ffs-cs-more-box">
@@ -571,6 +578,7 @@ export async function openCloudSetupDialog({
           </div>
           <div class="ffs-cs-more-form" id="csMoreForm" hidden></div>
         </div>
+        <!-- [MFS-EXT:END more-clouds-pane] -->
 
         <!-- Shared Directory on server + top-right Access timeout -->
         <div class="ffs-cs-dir-section">
@@ -865,6 +873,7 @@ export async function openCloudSetupDialog({
       return remoteName;
     };
 
+    // [MFS-EXT:START more-clouds-handlers] Google Drive + multi-cloud rclone connect handlers — DO NOT DELETE/OVERWRITE during FreeFileSync upgrade
     const connectGoogleDrive = async () => {
       const cfg = await openGoogleDriveAddDialog({ accounts });
       if (!cfg) return;
@@ -949,6 +958,7 @@ export async function openCloudSetupDialog({
         }
       });
     };
+    // [MFS-EXT:END more-clouds-handlers]
 
     // Wire events
     tabs.forEach((t) => t.addEventListener('click', () => {

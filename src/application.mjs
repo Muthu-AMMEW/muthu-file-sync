@@ -424,6 +424,7 @@ async function handleApi(req, res, urlObj) {
       return sendJson(res, 200, { ok: true, config: saved });
     }
 
+    // [MFS-EXT:START api-config-reset] Reset Global Settings endpoint — DO NOT DELETE/OVERWRITE during FreeFileSync upgrade
     if (method === 'POST' && pathname === '/api/config/reset') {
       const body = await readJsonBody(req);
       const keepProfiles = body.keepProfiles !== false;
@@ -446,6 +447,7 @@ async function handleApi(req, res, urlObj) {
         profiles: listProfiles(),
       });
     }
+    // [MFS-EXT:END api-config-reset]
 
     // ------------------------------------------------------------------
     // Profiles
@@ -568,6 +570,7 @@ async function handleApi(req, res, urlObj) {
       return sendJson(res, 200, { ok: true, ...result });
     }
 
+    // [MFS-EXT:START api-rclone-resync] First Sync / Resync Baseline endpoint — DO NOT DELETE/OVERWRITE during FreeFileSync upgrade
     if (method === 'POST' && pathname === '/api/sync/resync') {
       const body = await readJsonBody(req);
       const globalCfg = readGlobalConfig();
@@ -581,6 +584,7 @@ async function handleApi(req, res, urlObj) {
       });
       return sendJson(res, 200, { ok: true, ...result });
     }
+    // [MFS-EXT:END api-rclone-resync]
 
     // ------------------------------------------------------------------
     // Local Filesystem (Windows Native Picker & Android Folder Browser)
@@ -669,6 +673,7 @@ async function handleApi(req, res, urlObj) {
       return sendJson(res, 200, { ok: true, diagnostics: getStorageDiagnostics() });
     }
 
+    // [MFS-EXT:START api-cloud-routes] rclone multi-cloud endpoints — DO NOT DELETE/OVERWRITE during FreeFileSync upgrade
     // ------------------------------------------------------------------
     // Cloud / rclone
     // ------------------------------------------------------------------
@@ -740,6 +745,7 @@ async function handleApi(req, res, urlObj) {
       if (!spec) return sendError(res, 400, 'spec query param is required');
       return sendJson(res, 200, { ok: true, quota: await rcloneAbout(spec) });
     }
+    // [MFS-EXT:END api-cloud-routes]
 
     // ------------------------------------------------------------------
     // Logs
@@ -773,6 +779,7 @@ async function handleApi(req, res, urlObj) {
       return sendJson(res, 200, { ok: true, sounds: listSounds() });
     }
 
+    // [MFS-EXT:START api-smtp-test] Own SMTP Server test endpoint — DO NOT DELETE/OVERWRITE during FreeFileSync upgrade
     // ------------------------------------------------------------------
     // Own SMTP Server Test Email
     // ------------------------------------------------------------------
@@ -784,6 +791,7 @@ async function handleApi(req, res, urlObj) {
       const result = await sendTestEmail(smtpCfg, targetEmail);
       return sendJson(res, 200, { ok: true, ...result });
     }
+    // [MFS-EXT:END api-smtp-test]
 
     return sendError(res, 404, `API endpoint not found: ${method} ${pathname}`);
   } catch (err) {

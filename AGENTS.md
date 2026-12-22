@@ -29,7 +29,7 @@
 - **All Donation & Business Edition Features UNLOCKED & FREE:** Remove all "Donation Edition required" / license links and locks. Enable:
   - Parallel file operations (`1–32` mapped to `rclone --transfers` / `--checkers`) in F6 Comparison and Cloud Setup.
   - Portable `config.json` & `Logs/` storage beside `application.mjs`.
-  - **Send email notification (Own SMTP Server):** Zero-dependency Node.js SMTP client (`node:net` / `node:tls`, supporting `STARTTLS`, `SMTPS`, `AUTH LOGIN`/`PLAIN`) configurable directly in UI (`Tools -> Options`) with a `Send Test Email` check.
+  - **Send email notification (Own SMTP Server):** Zero-dependency Node.js SMTP client (`node:net` / `node:tls`, supporting `STARTTLS`, `SMTPS`, `AUTH LOGIN`/`PLAIN`) exposed strictly via the cyan top **`Rclone`** menu (`SMTP Email Server Settings...` -> `src/ui/js/extensions_smtp.js`) with a `Send Test Email` check — NEVER inline inside `Tools -> Options`.
 - **Official Resources (`Resources/`):** Read `Resources/Icons.zip` into RAM using built-in `node:zlib` (never extract PNGs to disk; provide clean SVG fallback if missing). Serve `.wav` notification sounds from `Resources/` and auto-create `Resources/.nomedia` to keep Android Gallery clean.
 
 ## 4. Exact 1:1 File Naming (`ACTIVE_REF/FreeFileSync/Source/` -> `src/`)
@@ -53,8 +53,8 @@ Map upstream C++ files to lowercase `src/` using `.mjs` for Node.js backend and 
 - `src/base/synchronization.mjs` (`base/synchronization.cpp` — `rclone bisync` / `sync` / `copy` / targeted per-file ops + delete safety lock + post-sync command + SMTP email trigger)
 - `src/base/versioning.mjs` (`base/versioning.cpp` — Local & Cloud Versioning folder: Replace, Time stamp [Folder], Time stamp [File], retention limits)
 - `src/base/smtp_client.mjs` (Zero-dependency Node.js `net`/`tls` SMTP sender + Test Email check)
-- `src/ui/index.html` + `src/ui/styles/` (`theme.css`, `layout.css`, `modals.css`)
-- `src/ui/js/` (`shared.js`, `main_dlg.js`, `cfg_grid.js`, `tree_grid.js`, `file_grid.js`, `folder_selector.js`, `sync_cfg.js`, `cloud_setup.js`, `options_dlg.js`, `progress_indicator.js`, `log_panel.js`)
+- `src/ui/index.html` + `src/ui/styles/` (`theme.css`, `layout.css`, `modals.css`, **`extensions.css`** [PROTECTED])
+- `src/ui/js/` (`shared.js`, `main_dlg.js`, `cfg_grid.js`, `tree_grid.js`, `file_grid.js`, `folder_selector.js`, `sync_cfg.js`, `cloud_setup.js`, `options_dlg.js`, `progress_indicator.js`, `log_panel.js`, **`extensions_rclone.js`** [PROTECTED], **`extensions_smtp.js`** [PROTECTED])
 - `scripts/build.mjs` (`Makefile` equivalent — builds clean `dist/Muthu File Sync/` without `reference/`, copying only needed `Resources/` assets, plus `MuthuFileSync.bat` & `install-termux-shortcut.sh`)
 - **Strict Extension Isolation (UI & Code Separation):**
   - Keep ALL native FreeFileSync screens/dialogs 1:1 clean. NEVER mix custom features (`rclone` extras, `Own SMTP`, diagnostics, etc.) directly into native forms or tabs.
@@ -63,16 +63,20 @@ Map upstream C++ files to lowercase `src/` using `.mjs` for Node.js backend and 
   
 ## 5. UI Purity & Cyan `[rclone]` Visual Distinction System
 - Keep `File`, `Actions`, `Tools`, `Help` top menus 1:1 with FreeFileSync (including official icons from `Icons.zip`).
-- Add ONE dedicated **`Rclone`** top menu styled with the cyan accent so extra backend tools NEVER disturb FreeFileSync's native UI:
-  1. `First Sync / Resync Baseline (Two-way)`
-  2. `Check Cloud Quota (rclone about)`
-  3. `Local Storage & SD Card Access (Android Diagnostics)`
-  4. `rclone Version & Config Paths Info`
+- Add ONE dedicated **`Rclone`** top menu styled with the cyan accent so extra backend tools NEVER disturb FreeFileSync's native UI (all 7 items inside `<!-- [MFS-EXT:START rclone-top-menu] -->`):
+  1. `Rclone Transfer & Safety Settings...` (`extensions_rclone.js`)
+  2. `SMTP Email Server Settings...` (`extensions_smtp.js`)
+  3. `First Sync / Resync Baseline (Two-way)`
+  4. `Check Cloud Quota (rclone about)`
+  5. `Local Storage & SD Card Access (Android Diagnostics)`
+  6. `rclone Version & Config Paths Info`
+  7. `Reset Global Settings to Default...` (`POST /api/config/reset`, keeping `Profiles/` & `SMTP` checked by default)
 - **Visual Color Coding (Cyan Distinction):**
   - Dark theme: `--rc-accent: #22d3ee`, `--rc-bg: rgba(6, 182, 212, 0.10)`, `--rc-bd: rgba(34, 211, 238, 0.42)`
   - Light theme: `--rc-accent: #0891b2`, `--rc-bg: rgba(8, 145, 178, 0.08)`, `--rc-bd: rgba(8, 145, 178, 0.45)`
-  - Any non-FFS addition inside shared dialogs (rclone Delete Safety Threshold, Modify Window, More Clouds selector, Own SMTP Server settings) MUST be wrapped in `.rclone-ext` with a compact `.rc-tag` badge (`rclone` or `SMTP`).
+  - Any non-FFS addition inside shared dialogs (rclone Delete Safety Threshold, Modify Window, More Clouds selector, Google Drive OAuth credentials popup, Own SMTP Server settings) MUST be wrapped in `.rclone-ext` with a compact `.rc-tag` badge (`rclone` or `SMTP`).
 - **Cloud Setup (`☁`) Integration:** Clicking ANY `☁` button (Folder Pairs, F8 Versioning, F8 Log Folder, Options Default Log Folder) MUST open the 1:1 `Access Online Storage` dialog showing `Google Drive`, `SFTP`, `FTP`, AND `More Clouds` (all `rclone config providers`) directly inside that same window.
+  - **`Google Drive` Dual Availability (CRITICAL):** `Google Drive` (`drive`) MUST appear in **BOTH** the native `Google Drive` tab AND the `More Clouds` provider/remotes list (listed first in `More Clouds`). Clicking `Add connection` on `Google Drive` in EITHER tab opens the shared `openGoogleDriveAddDialog()` popup accepting `Account name`, optional `client_id`, optional `client_secret` (with `Show client secret` toggle), `scope`, and collapsible `root_folder_id` / `service_account_file`. Non-Google OAuth providers in `More Clouds` also expose optional `client_id` / `client_secret`. Keep the `userPickedTab` async loading guard so switching to `More Clouds` while `rclone config providers` loads never kicks the user back to `Google Drive`.
 - **STRICT Native Tab Purity (Zero Clutter Rule):** Inside any native FreeFileSync screen or tab (`Google Drive`, `SFTP`, `FTP`, `F6`, `F7`, `F8`, `Options`), NEVER invent extra management buttons (`Edit`, `Test Connection`, `Check Quota`, `Reconnect`, `Refresh`, etc.) or leave status banners (`Waiting for authorization...`) permanently visible. Native tabs MUST contain ONLY FreeFileSync's native controls (with Donation locks removed). Any multi-cloud / `rclone`-only UI MUST stay strictly isolated inside its own dedicated tab (`More Clouds`) or the top `Rclone` menu and MUST remain completely hidden when native tabs are active.
 
 ## 6. Platform, Security & Mobile Viewport Rules
@@ -93,13 +97,15 @@ Always verify exact behavior against `ACTIVE_REF/FreeFileSync/Source/base/`:
    - `changedSinceBaseline()` MUST respect `globalCfg.fileTimeTolerance` and `cmpCfg.ignoreTimeShiftMinutes` (never hardcode `2000 ms`).
 2. **File Copy, Timestamp Preservation & Fail-Safe Copy (`base/synchronization.cpp`):**
    - Local file copies MUST preserve source `mtime`/`atime` (`fs.utimesSync`), otherwise the next `File time and size` comparison will falsely detect copied files as newer.
-   - When `globalCfg.failSafeFileCopy` is enabled, local copies MUST write to a temporary `.mfs_tmp` file in the destination folder and atomically rename (`fs.renameSync`) on completion (cleaning up `.mfs_tmp` on failure).
+   - When `globalCfg.failSafeFileCopy` is enabled, local copies MUST write to a temporary `.ffs_tmp` file in the destination folder and atomically rename (`fs.renameSync`) on completion (cleaning up `.ffs_tmp` on failure).
    - Every targeted `rcloneCopyTo` / `rcloneMoveTo` call MUST forward `mainCfg.rcloneExtraArgs` and `--modify-window <rcloneModifyWindowSec>s` (when configured).
 3. **Safe Deletion, Versioning & Baseline Integrity (`base/synchronization.cpp`, `base/versioning.cpp`):**
    - In `Versioning` mode, NEVER call `rcloneRmdir(..., { purge: true })` on folders — move files to versioning deepest-first and only remove empty directories (`purge: false`).
    - `.lst` baseline updates after sync MUST preserve the previous baseline entry for any row that was **unselected (`!r.selected`)**, **excluded (`r.excluded`)**, **unresolved conflict**, or **failed during sync** — NEVER mark unexecuted rows as synced or deleted.
-4. **Filter & Compare Parity (`base/path_filter.cpp`, `base/comparison.cpp`):**
-   - Verify include/exclude, soft time/size filters, and symlink rules match upstream semantics across both JS scan and `rclone` CLI filter args.
+4. **Filter, Defaults & Compare Parity (`base/path_filter.cpp`, `base/comparison.cpp`):**
+   - Verify include/exclude, soft time/size filters, and symlink rules match upstream semantics across both JS scan and `rclone` CLI filter args (`*/` leading-wildcard patterns must match both root and nested depths).
+   - Keep `*.ffs_gui` and `*.ffs_batch` **synced normally** (NOT in `DEFAULT_GLOBAL_EXCLUDES` or `HARD_EXCLUDED_PATTERNS`). Keep `*.ffs_db`, `*.ffs_lock`, and `*.ffs_tmp` hard-excluded (note: upstream `algorithm.cpp` schedules orphaned `*.ffs_tmp` files/dirs for permanent deletion).
+   - Keep safe default concurrency (`rcloneTransfers = 1`, `rcloneCheckers = 1`) and upstream default notification tones (`''`, `'bell.wav'`, `'remind.wav'`).
 
 ### B. UI C++ Class, Handler & Icon Verification Rules (MANDATORY)
 1. **Exact C++ Class & Handler Map (MUST read exact blocks before coding):**
@@ -117,3 +123,46 @@ Always verify exact behavior against `ACTIVE_REF/FreeFileSync/Source/base/`:
 
 ### C. Mandatory Double-Check Self-Audit Before Reporting Done
 - Re-audit every modified backend & UI file against the exact C++ references above, fix any mismatch immediately, verify `node --check` + zero browser console errors, and finish with a concise **Source-Verified Audit Checklist** citing the exact C++ files/classes/handlers verified.
+
+## 8. Protected Extension Boundary & Upstream Upgrade Safety Matrix
+When a newer FreeFileSync version arrives in `reference/FreeFileSync_<NEW>_Source/`, use this matrix as the **hard protection contract** so NO `MuthuFileSync` customization is ever deleted or overwritten during diff/merge.
+
+### A. Strictly Protected MFS-Only Files (DO NOT DELETE / DO NOT OVERWRITE)
+| File | Purpose |
+| --- | --- |
+| `src/afs/rclone.mjs` | Multi-process `rclone` runner, instant Cancel (`taskkill /T /F` / `SIGTERM`), `lsjson`, `about`, `cat`, `bisync` |
+| `src/afs/cloud_auth.mjs` | Dynamic `rclone config providers` discovery, OAuth tracking (`getAuthStatus`), account CRUD |
+| `src/afs/native.mjs` | Windows STA `FolderBrowserDialog`, Recycle Bin, Android Internal/SD Card roots & Termux browser |
+| `src/base/smtp_client.mjs` | Zero-dependency `node:net`/`node:tls` SMTP sender + Test Email check |
+| `src/ui/js/extensions_rclone.js` | Cyan `Rclone` menu popups: Transfer/Safety Settings, Cloud Quota, Storage Diagnostics, rclone Info, Reset Global Settings |
+| `src/ui/js/extensions_smtp.js` | Isolated Own SMTP Server popup modal |
+| `src/ui/styles/extensions.css` | All cyan `--rc-*`, `.rclone-ext`, `.rc-tag`, `.gd-cred-*`, and `.ext-*` styles |
+| `scripts/build.mjs` | Portable `dist/Muthu File Sync/` builder + `MuthuFileSync.bat` & `install-termux-shortcut.sh` |
+
+### B. Hybrid Native + Marked `[MFS-EXT]` Hook Files (Merge ONLY Outside Markers)
+Every inline custom block in native files is wrapped in `[MFS-EXT:START <name>]` ... `[MFS-EXT:END <name>]` (or carries `[MFS-EXT:BOUNDARY]`):
+
+| File | Protected Marker / Hook(s) |
+| --- | --- |
+| `src/ui/index.html` | `extensions-css`, `rclone-top-menu` (all 7 cyan menu items) |
+| `src/ui/js/main_dlg.js` | `ext-imports`, `rclone-menu-actions`, `rclone-resync`, `global-reset-handler`, `rclone-parallel-sync` |
+| `src/ui/js/cloud_setup.js` | `gdrive-credentials-popup` (`openGoogleDriveAddDialog`), `oauth-wait-popup`, `more-clouds-tab`, `more-clouds-pane`, `more-clouds-handlers` (incl. Google Drive in BOTH tabs + `userPickedTab` race guard) |
+| `src/ui/styles/modals.css` | `more-clouds-css`, `more-clouds-panel-css`, `oauth-log-css`, `more-clouds-mobile-css` |
+| `src/ui/js/shared.js` | `cloud-spec-helper` (`isCloudSpec`), `mobile-viewport-fix` (`syncViewportHeight` / `--app-h`) + `X-MFS-Token` API client |
+| `src/ui/js/folder_selector.js` | `[MFS-EXT:BOUNDARY]` Windows native picker, Android Termux Local Folder Browser, `☁` hook |
+| `src/ui/js/options_dlg.js` | `[MFS-EXT:BOUNDARY]` Pure native; NO inline SMTP/rclone controls |
+| `src/ui/js/sync_cfg.js` | `[MFS-EXT:BOUNDARY]` Unlocked parallel ops (1–32) & email notify; NO inline SMTP/rclone extras |
+| `src/config.mjs` | `rclone-config-keys`, `smtp-config`, `IS_TERMUX` `externalApps`, `sanitizeDirectionCfg`, `DEFAULT_GLOBAL_EXCLUDES` (7 rules, NO `*.ffs_gui`/`*.ffs_batch`) |
+| `src/application.mjs` | `api-config-reset`, `api-rclone-resync`, `api-cloud-routes`, `api-smtp-test`, `REPLACE_WHOLE_KEYS`, `DELETE /api/compare/last`, `127.0.0.1` + `X-MFS-Token` |
+
+### C. Mandatory Pre-Merge & Post-Merge Upgrade Checklist
+1. **Check marker balance BEFORE and AFTER merging:** verify every `[MFS-EXT:START <name>]` under `src/` has a matching `[MFS-EXT:END <name>]` (0 orphaned/deleted markers).
+2. **Never copy `reference/` files into `dist/`**; never modify anything inside `reference/`.
+3. **Syntax check:** `node --check` on every `.js` and `.mjs` file under `src/`.
+4. **Icon check:** verify every `/resources/icons/*.png` referenced in `src/ui/` exists in `Resources/Icons.zip` (exact case-sensitive match).
+5. **Functional smoke checks (in `os.tmpdir()` sandbox, NEVER touching real user `config.json`/`Profiles/`/`State/`/`rclone.conf`):**
+   - `New` → `F7 Filter` loads `defaultFilter` cleanly; `*.ffs_gui` & `*.ffs_batch` sync; `*.ffs_db`, `*.ffs_lock`, `*.ffs_tmp` hard-excluded.
+   - `Access Online Storage (☁)`: native `Google Drive` tab stays clean when idle, `Add connection` opens `openGoogleDriveAddDialog()` (`client_id`/`client_secret`/`scope`), `More Clouds` lists `Google Drive` first + stays selected during async load (`userPickedTab`).
+   - Cyan top `Rclone` menu has all 7 items; `Reset Global Settings` keeps `Profiles/` & `SMTP` checked by default.
+   - Android Portrait (`390×844`) & Landscape viewport (`--app-h`) show zero overflow and zero console errors.
+   - `node scripts/build.mjs` succeeds cleanly without `reference/`, `Gtk3Styles*.css`, or `cacert.pem`.

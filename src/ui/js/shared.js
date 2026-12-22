@@ -68,6 +68,7 @@ export function formatDuration(ms) {
   return h > 0 ? `${pad(h)}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
 }
 
+// [MFS-EXT:START cloud-spec-helper] Unified local vs rclone cloud spec detector — DO NOT DELETE/OVERWRITE during FreeFileSync upgrade
 export function isCloudSpec(spec) {
   const s = String(spec ?? '').trim();
   if (!s) return false;
@@ -75,6 +76,7 @@ export function isCloudSpec(spec) {
   if (s.startsWith('/') || s.startsWith('\\\\') || s.startsWith('./') || s.startsWith('../')) return false;
   return /^[a-zA-Z0-9][a-zA-Z0-9._-]*:/.test(s);
 }
+// [MFS-EXT:END cloud-spec-helper]
 
 /**
  * Authenticated API client — attaches X-MFS-Token to every /api/* request.
@@ -109,6 +111,7 @@ export const api = {
   del: (url) => request('DELETE', url),
 };
 
+// [MFS-EXT:START mobile-viewport-fix] Android Portrait & Landscape --app-h fix — DO NOT DELETE/OVERWRITE during FreeFileSync upgrade
 /**
  * Android Portrait & Landscape viewport fix: sync --app-h to visualViewport.height
  * so there is ZERO bottom black space and ZERO footer clipping.
@@ -129,6 +132,7 @@ export function syncViewportHeight() {
     setTimeout(apply, 220);
   });
 }
+// [MFS-EXT:END mobile-viewport-fix]
 
 // ---------------------------------------------------------------------------
 // Toast notifications

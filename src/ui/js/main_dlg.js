@@ -27,7 +27,7 @@ import { openLogViewer } from './log_panel.js';
 import { openCloudSetupDialog } from './cloud_setup.js';
 import { openSyncConfigDialog } from './sync_cfg.js';
 import { openOptionsDialog } from './options_dlg.js';
-// [MFS-EXT] Strictly isolated rclone & SMTP popup modules
+// [MFS-EXT:START ext-imports] Strictly isolated rclone & SMTP popup modules — DO NOT DELETE/OVERWRITE during FreeFileSync upgrade
 import {
   openRcloneSettingsDialog,
   openCloudQuotaDialog,
@@ -36,6 +36,7 @@ import {
   openResetGlobalConfigDialog,
 } from './extensions_rclone.js';
 import { openSmtpSettingsDialog } from './extensions_smtp.js';
+// [MFS-EXT:END ext-imports]
 
 const DEFAULT_VIEW_FILTER = {
   equal: false,
@@ -452,6 +453,7 @@ class MainDialog {
       case 'reset-layout': this.resetLayout(); break;
       case 'help': this.openHelpModal(); break;
       case 'about': this.openAboutModal(); break;
+      // [MFS-EXT:START rclone-menu-actions] DO NOT DELETE/OVERWRITE during FreeFileSync upgrade
       case 'rclone-settings':
         openRcloneSettingsDialog(this.mainCfg, { onSave: (cfg) => { this.mainCfg = cfg; } });
         break;
@@ -465,6 +467,7 @@ class MainDialog {
       case 'rclone-reset-config':
         openResetGlobalConfigDialog({ onReset: (res) => this._applyResetGlobalConfig(res) });
         break;
+      // [MFS-EXT:END rclone-menu-actions]
     }
   }
 
@@ -1072,6 +1075,7 @@ class MainDialog {
     }
   }
 
+  // [MFS-EXT:START global-reset-handler] DO NOT DELETE/OVERWRITE during FreeFileSync upgrade
   _applyResetGlobalConfig(res) {
     this.globalCfg = res?.config || this.globalCfg;
     this.profiles = Array.isArray(res?.profiles) ? res.profiles : [];
@@ -1105,6 +1109,7 @@ class MainDialog {
     this._updateJobBadge();
     this.refreshDerivedStats();
   }
+  // [MFS-EXT:END global-reset-handler]
 
   async deleteProfile(p) {
     const ok = await confirmDialog({
@@ -1212,6 +1217,7 @@ class MainDialog {
     }
   }
 
+  // [MFS-EXT:START rclone-resync] DO NOT DELETE/OVERWRITE during FreeFileSync upgrade
   async runRcloneResync() {
     if (this.busy) return;
     const left = this.mainCfg?.firstPair?.folderPathPhraseLeft?.trim();
@@ -1239,6 +1245,7 @@ class MainDialog {
       this._setBusy(false);
     }
   }
+  // [MFS-EXT:END rclone-resync]
 
   // -------------------------------------------------------------------------
   // Footer: Select View Dynamic Buttons + Static 7-Column Statistics Panel
@@ -1697,6 +1704,7 @@ class MainDialog {
 
     this.onPairPathChange(pairIdx, side, res.spec);
     if (res.parallelOps && res.parallelOps >= 1 && res.parallelOps <= 32) {
+      // [MFS-EXT:START rclone-parallel-sync] Map Cloud Setup parallel ops to rcloneTransfers + deviceParallelOps
       this.mainCfg.rcloneTransfers = res.parallelOps;
       const remoteName = res.spec.includes(':') ? res.spec.slice(0, res.spec.indexOf(':')).toLowerCase() : '';
       if (remoteName) {
@@ -1705,6 +1713,7 @@ class MainDialog {
         else delete this.mainCfg.deviceParallelOps[`remote:${remoteName}`];
       }
       this.isDirty = true;
+      // [MFS-EXT:END rclone-parallel-sync]
     }
     this.folderSelector.render(this.mainCfg);
     this.persistActiveConfig();

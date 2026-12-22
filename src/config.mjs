@@ -206,16 +206,18 @@ export function createDefaultMainConfig() {
     altLogFolderPathPhrase: '',
     emailNotifyAddress: '',
     emailNotifyCondition: ResultsNotification.always,
-    // MuthuFileSync rclone extensions
+    // [MFS-EXT:START rclone-config-keys] MuthuFileSync rclone extensions — DO NOT DELETE/OVERWRITE during FreeFileSync upgrade
     rcloneMaxDelete: 50,      // Delete safety lock (% or count threshold)
     rcloneMaxDeleteMode: 'count', // 'count' | 'percent' | 'off'
     rcloneModifyWindowSec: 1, // rclone --modify-window
     rcloneTransfers: 1,       // safe default parallel transfers (1..32, matching FFS default = 1)
     rcloneCheckers: 1,        // safe default parallel checkers (1..32, matching FFS default = 1)
     rcloneExtraArgs: '',
+    // [MFS-EXT:END rclone-config-keys]
   };
 }
 
+// [MFS-EXT:START smtp-config] Own SMTP Server settings (unlocked) — DO NOT DELETE/OVERWRITE during FreeFileSync upgrade
 export function createDefaultSmtpConfig() {
   return {
     enabled: false,
@@ -232,6 +234,7 @@ export function createDefaultSmtpConfig() {
     timeoutMs: 15000,
   };
 }
+// [MFS-EXT:END smtp-config]
 
 export function getDefaultExternalApps() {
   if (IS_WINDOWS) {

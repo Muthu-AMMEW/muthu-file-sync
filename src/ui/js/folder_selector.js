@@ -1,5 +1,6 @@
 // MuthuFileSync — Folder Pairs Bar & Local Folder Picker (Windows Native + Android Built-in Browser)
 // Mirrors FreeFileSync/Source/ui/folder_selector.cpp
+// [MFS-EXT:BOUNDARY] Preserve Windows native FolderBrowserDialog, Android Termux Local Folder Browser, and Cloud (☁) hook on upgrade.
 
 import { api, escapeHtml, iconUrl, isCloudSpec, openContextMenu, openModal, promptDialog, toast } from './shared.js';
 

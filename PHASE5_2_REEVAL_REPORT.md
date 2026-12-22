@@ -1,5 +1,8 @@
 # Phase 5.2 Re-Evaluation & Verification Report — MuthuFileSync
 
+> [!NOTE]
+> **Historical Phase 5.2 snapshot.** Subsequent updates restored `*.ffs_gui` & `*.ffs_batch` syncing (removed from default excludes), fixed full `New`/Profile/Startup lifecycle & `Reset Global Settings to Default...`, added `Google Drive` to `More Clouds` with the `client_id` / `client_secret` / `scope` credentials popup (plus `userPickedTab` async race fix), and added the protected `[MFS-EXT]` upgrade boundary matrix in `AGENTS.md` Section 8.
+
 Exhaustive end-to-end re-evaluation across all 37 files in `src/` against `reference/FreeFileSync_14.14_Source/` (Linux upstream reference: `Makefile`, `config.h` `*/.Trash-*/` & `*/.recycle/`, `config.cpp` `xdg-open`) and Windows FreeFileSync 14.14 behavior.
 
 Zero npm dependencies added. Strict `[MFS-EXT]` isolation intact (`extensions_rclone.js`, `extensions_smtp.js`, `extensions.css`, cyan top `Rclone` menu, isolated 4th `More Clouds` tab). No `git commit` or `git push` performed. No real user folders, `config.json`, `Profiles/`, `State/`, or `rclone.conf` modified.

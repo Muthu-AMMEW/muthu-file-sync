@@ -2,6 +2,7 @@
 // Exact port of FreeFileSync/Source/ui/gui_generated.h/.cpp (lines 4781-5425)
 //   and FreeFileSync/Source/ui/small_dlgs.cpp (lines 1468-2007).
 // ZERO non-native additions: NO inline SMTP button and NO File time tolerance field.
+// [MFS-EXT:BOUNDARY] Keep Own SMTP settings strictly in cyan top Rclone menu (extensions_smtp.js).
 
 import { api, escapeHtml, iconUrl, isCloudSpec, openModal, playSound, toast } from './shared.js';
 import { openLocalFolderBrowser } from './folder_selector.js';

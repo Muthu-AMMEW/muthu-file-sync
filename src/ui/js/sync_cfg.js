@@ -2,6 +2,7 @@
 // Mirrors FreeFileSync/Source/ui/gui_generated.h/.cpp + ui/sync_cfg.cpp
 // All Donation/Business features unlocked (parallel ops 1-32, email notification).
 // ZERO inline rclone/SMTP controls — extensions stay isolated in top cyan Rclone menu popups.
+// [MFS-EXT:BOUNDARY] Keep parallel ops (1-32) & email notification unlocked; keep rclone/SMTP extras in extensions_*.js.
 
 import {
   api,
