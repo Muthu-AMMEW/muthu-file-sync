@@ -5,8 +5,9 @@ import { api, escapeHtml, formatBytes, openModal, toast } from './shared.js';
 
 /**
  * Rclone Transfer & Safety Settings popup modal.
- * Persists rcloneMaxDeleteMode, rcloneMaxDelete, rcloneModifyWindowSec,
- * rcloneTransfers, rcloneCheckers, and rcloneExtraArgs via PUT /api/config.
+ * Updates rcloneMaxDeleteMode, rcloneMaxDelete, rcloneModifyWindowSec,
+ * rcloneTransfers, rcloneCheckers, and rcloneExtraArgs in memory as per-profile
+ * job settings (caller marks isDirty = true; saved via Ctrl+S / Save profile).
  */
 export function openRcloneSettingsDialog(mainCfg, { onSave } = {}) {
   const cur = {

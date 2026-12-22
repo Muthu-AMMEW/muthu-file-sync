@@ -74,11 +74,11 @@ Outputs a clean standalone folder at `dist/Muthu File Sync/` containing only `sr
 - **GitHub:** [Muthu-AMMEW](https://github.com/Muthu-AMMEW)
 - **Repository:** [Muthu-AMMEW/muthu-file-sync](https://github.com/Muthu-AMMEW/muthu-file-sync)
 - **Bug Reports / Support:** [GitHub Issues](https://github.com/Muthu-AMMEW/muthu-file-sync/issues)
-- **LinkedIn:** [linkedin.com/in/muthu-ammew](https://www.linkedin.com/in/muthu-ammew)
+- **LinkedIn:** [linkedin.com/in/Muthu-AMMEW](https://www.linkedin.com/in/Muthu-AMMEW)
+- **Facebook:** [fb.me/Muthu.AMMEW](https://fb.me/Muthu.AMMEW)
 - **Telegram:** [t.me/MuthuAMMEW](https://t.me/MuthuAMMEW)
 - **WhatsApp:** [wa.me/Muthu.AMMEW](https://wa.me/Muthu.AMMEW)
 - **X (Twitter):** [x.com/MuthuAMMEW](https://x.com/MuthuAMMEW)
-- **Facebook:** [fb.me/Muthu.AMMEW](https://fb.me/Muthu.AMMEW)
 
 ## License & Open-Source Credits
 - **License:** [GNU General Public License v3.0 (GPLv3)](LICENSE) — distributed **without any warranty** (see Sections 15–16 of `LICENSE`).

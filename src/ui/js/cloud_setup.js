@@ -229,11 +229,19 @@ function openOAuthWaitModal(remoteName, { icon = 'google_drive.png', onCancel } 
   const logEl = node.querySelector('#oaLog');
 
   let timer = null;
+  let finished = false;
+  let cancelSent = false;
   const stop = () => {
     if (timer) {
       clearInterval(timer);
       timer = null;
     }
+  };
+  const triggerCancel = () => {
+    if (finished || cancelSent) return;
+    cancelSent = true;
+    api.post('/api/cloud/auth-cancel').catch(() => {});
+    if (typeof onCancel === 'function') onCancel();
   };
 
   const modal = openModal({
@@ -247,13 +255,15 @@ function openOAuthWaitModal(remoteName, { icon = 'google_drive.png', onCancel } 
         label: 'Cancel',
         onClick: (h) => {
           stop();
-          api.post('/api/cloud/auth-cancel').catch(() => {});
+          triggerCancel();
           h.close();
-          if (typeof onCancel === 'function') onCancel();
         },
       },
     ],
-    onClose: stop,
+    onClose: () => {
+      stop();
+      triggerCancel();
+    },
   });
 
   const poll = async () => {
@@ -278,9 +288,11 @@ function openOAuthWaitModal(remoteName, { icon = 'google_drive.png', onCancel } 
         logEl.scrollTop = logEl.scrollHeight;
       }
       if (auth.done) {
+        finished = true;
         stateEl.textContent = `Authorized "${auth.remoteName}".`;
         stop();
       } else if (auth.error) {
+        finished = true;
         stateEl.textContent = `Error: ${auth.error}`;
         stop();
       }
@@ -293,6 +305,7 @@ function openOAuthWaitModal(remoteName, { icon = 'google_drive.png', onCancel } 
   timer = setInterval(poll, 700);
   return {
     close: () => {
+      finished = true;
       stop();
       modal.close();
     },

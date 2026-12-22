@@ -11,11 +11,11 @@ This project is licensed under the **GNU General Public License v3.0 (GPLv3)**. 
 - **GitHub:** https://github.com/Muthu-AMMEW
 - **Repository:** https://github.com/Muthu-AMMEW/muthu-file-sync
 - **Bug Reports / Support (GitHub Issues):** https://github.com/Muthu-AMMEW/muthu-file-sync/issues
-- **LinkedIn:** https://www.linkedin.com/in/muthu-ammew
+- **LinkedIn:** https://www.linkedin.com/in/Muthu-AMMEW
+- **Facebook:** https://fb.me/Muthu.AMMEW
 - **Telegram:** https://t.me/MuthuAMMEW
 - **WhatsApp:** https://wa.me/Muthu.AMMEW
 - **X (Twitter):** https://x.com/MuthuAMMEW
-- **Facebook:** https://fb.me/Muthu.AMMEW
 
 ---
 

@@ -1713,11 +1713,11 @@ class MainDialog {
       { label: 'GitHub', href: 'https://github.com/Muthu-AMMEW' },
       { label: 'Repository', href: 'https://github.com/Muthu-AMMEW/muthu-file-sync' },
       { label: 'GitHub Issues', href: 'https://github.com/Muthu-AMMEW/muthu-file-sync/issues' },
-      { label: 'LinkedIn', href: 'https://www.linkedin.com/in/muthu-ammew' },
+      { label: 'LinkedIn', href: 'https://www.linkedin.com/in/Muthu-AMMEW' },
+      { label: 'Facebook', href: 'https://fb.me/Muthu.AMMEW' },
       { label: 'Telegram', href: 'https://t.me/MuthuAMMEW' },
       { label: 'WhatsApp', href: 'https://wa.me/Muthu.AMMEW' },
       { label: 'X', href: 'https://x.com/MuthuAMMEW' },
-      { label: 'Facebook', href: 'https://fb.me/Muthu.AMMEW' },
     ];
     const linksHtml = links
       .map((l) => `<a href="${escapeHtml(l.href)}" target="_blank" rel="noopener" style="${linkStyle}">${escapeHtml(l.label)}</a>`)

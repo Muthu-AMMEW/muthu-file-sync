@@ -656,9 +656,7 @@ export async function runNativeRcloneSync({
       if (statusHandler.isCancelled()) break;
       const leftSpec = pair.folderPathPhraseLeft.trim();
       const rightSpec = pair.folderPathPhraseRight.trim();
-      const cmpCfg = pair.localCmpCfg || mainCfg.cmpCfg || {};
-    const preserveSymlink = cmpCfg.handleSymlinks === 'asLink' && Boolean(row.isSymlink);
-    const syncCfg = pair.localSyncCfg || mainCfg.syncCfg || {};
+      const syncCfg = pair.localSyncCfg || mainCfg.syncCfg || {};
       const variant = resync ? 'twoWay' : getSyncVariant(syncCfg.directionCfg);
       const filterArgs = buildRcloneFilterArgs(withHardExcludes(combineFilters(mainCfg.globalFilter, pair.localFilter)));
       const extraArgs = splitExtraArgs(mainCfg.rcloneExtraArgs);
