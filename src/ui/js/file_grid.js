@@ -260,6 +260,22 @@ export class FileGrid {
             this._applyWrapClass();
           },
         },
+        { separator: true },
+        {
+          label: 'Default',
+          icon: 'reset_sicon.png',
+          onClick: () => {
+            this.itemPathFormat = 'relative';
+            this.showDateCol = false;
+            this.wrapLongNames = true;
+            this.sortCol = 'name';
+            this.sortAsc = true;
+            this._applyDateColVisibility();
+            this._applyWrapClass();
+            this._updateSortIndicators();
+            this.render();
+          },
+        },
       ]);
     });
   }

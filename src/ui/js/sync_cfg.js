@@ -36,8 +36,6 @@ const FACTORY_DEFAULT_FILTER = Object.freeze({
     '*\\thumbs.db',
     '*/.Trash-*/',
     '*/.recycle/',
-    '*.ffs_gui',
-    '*.ffs_batch',
   ].join('\n'),
   timeSpan: 0,
   unitTimeSpan: 'none',
@@ -1258,27 +1256,14 @@ export function openSyncConfigDialog({
       resolve(val);
     };
 
-    const submitOk = async () => {
+    const submitOk = () => {
       if (!unselectFolderPairConfig(true)) return;
       draft.firstPair = allPairs[0];
       draft.additionalPairs = allPairs.slice(1);
-      try {
-        const res = await api.put('/api/config', {
-          config: {
-            activeConfig: draft,
-            defaultFilter: defaultFilterOut,
-            notes: draftNotes,
-          },
-        });
-        if (globalCfg) {
-          globalCfg.defaultFilter = clone(defaultFilterOut);
-          globalCfg.notes = draftNotes;
-        }
-        if (typeof onSaveNotes === 'function') onSaveNotes(draftNotes);
-        finish(res.config?.activeConfig || draft, modal);
-      } catch (err) {
-        toast(err.message, 'err');
-      }
+      // Do NOT overwrite globalCfg.defaultFilter or globalCfg.notes here;
+      // defaultFilter saves ONLY via "Default ▸ -> Save", and notes stay per-session/profile.
+      if (typeof onSaveNotes === 'function') onSaveNotes(draftNotes);
+      finish(draft, modal);
     };
 
     // ----- Modal Creation -----
@@ -1341,7 +1326,7 @@ export function openSyncConfigDialog({
             <tr><td><code>*/thumbs.db</code></td><td><code>thumbs.db</code> at root and any subfolder depth</td></tr>
             <tr><td><code>\\System Volume Information\\</code></td><td>Specific folder anchored at sync root</td></tr>
             <tr><td><code>/build/</code></td><td><code>build</code> folder at sync root only</td></tr>
-            <tr><td><code>*.ffs_gui</code></td><td>Protect saved FreeFileSync GUI configs</td></tr>
+            <tr><td><code>*.bak</code></td><td>Match files ending in <code>.bak</code> anywhere</td></tr>
           </table>
           <p class="ffs-cfg-desc-text" style="margin:8px 0 0">Note: <code>*.ffs_db</code>, <code>*.ffs_lock</code>, and <code>*.ffs_tmp</code> are always excluded automatically during comparison &amp; sync.</p>`,
         buttons: [{ label: 'Close', className: 'btn-primary' }],

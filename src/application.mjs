@@ -18,6 +18,8 @@ import {
   getPlatformInfo,
 } from './mfs_paths.mjs';
 import {
+  createDefaultGlobalConfig,
+  createDefaultSmtpConfig,
   deleteProfile,
   listProfiles,
   pushHistory,
@@ -131,7 +133,7 @@ function isPlainObject(val) {
   return Boolean(val) && typeof val === 'object' && !Array.isArray(val);
 }
 
-const REPLACE_WHOLE_KEYS = new Set(['deviceParallelOps']);
+const REPLACE_WHOLE_KEYS = new Set(['deviceParallelOps', 'activeConfig', 'defaultFilter', 'viewFilterDefault']);
 
 function deepMergeConfig(target, source) {
   if (!isPlainObject(source)) return source !== undefined ? source : target;
@@ -415,8 +417,34 @@ async function handleApi(req, res, urlObj) {
       const current = readGlobalConfig();
       const incoming = body.config || body;
       const merged = deepMergeConfig(current, incoming);
+      if (isPlainObject(incoming.activeConfig)) {
+        merged.activeConfig = sanitizeMainConfig(incoming.activeConfig);
+      }
       const saved = writeGlobalConfig(merged);
       return sendJson(res, 200, { ok: true, config: saved });
+    }
+
+    if (method === 'POST' && pathname === '/api/config/reset') {
+      const body = await readJsonBody(req);
+      const keepProfiles = body.keepProfiles !== false;
+      const keepSmtp = body.keepSmtp !== false;
+      const current = readGlobalConfig();
+      const next = createDefaultGlobalConfig();
+      if (keepSmtp && isPlainObject(current.smtp)) {
+        next.smtp = deepMergeConfig(createDefaultSmtpConfig(), current.smtp);
+      }
+      const saved = writeGlobalConfig(next);
+      if (!keepProfiles) {
+        for (const p of listProfiles()) {
+          deleteProfile(p.id);
+        }
+      }
+      lastComparison = null;
+      return sendJson(res, 200, {
+        ok: true,
+        config: saved,
+        profiles: listProfiles(),
+      });
     }
 
     // ------------------------------------------------------------------
@@ -463,6 +491,11 @@ async function handleApi(req, res, urlObj) {
     // ------------------------------------------------------------------
     if (method === 'GET' && pathname === '/api/compare/last') {
       return sendJson(res, 200, { ok: true, comparison: lastComparison });
+    }
+
+    if (method === 'DELETE' && pathname === '/api/compare/last') {
+      lastComparison = null;
+      return sendJson(res, 200, { ok: true, cleared: true });
     }
 
     if (method === 'POST' && pathname === '/api/compare') {

@@ -225,3 +225,51 @@ export async function openRcloneInfo() {
     node.innerHTML = `<div style="color:var(--err-fg)">${escapeHtml(err.message)}</div>`;
   }
 }
+
+/**
+ * Reset Global Settings to Default... popup modal.
+ * Calls POST /api/config/reset with keepProfiles & keepSmtp checkboxes (both checked by default).
+ */
+export function openResetGlobalConfigDialog({ onReset } = {}) {
+  const node = document.createElement('div');
+  node.className = 'rclone-ext';
+  node.innerHTML = `
+    <p style="margin:0 0 10px;line-height:1.45">
+      Reset <code>config.json</code> back to clean factory defaults (notification tones, default excludes, view preferences, folder history, active job settings, and cached comparison results).
+    </p>
+    <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:6px">
+      <label class="ffs-cs-chk"><input type="checkbox" id="rcResetKeepProfiles" checked> Keep saved <code>Profiles/</code></label>
+      <label class="ffs-cs-chk"><input type="checkbox" id="rcResetKeepSmtp" checked> Keep SMTP Email Server settings</label>
+    </div>
+    <p style="margin:8px 0 0;font-size:11.5px;color:var(--fg-muted)">
+      Unchecking <strong>Keep saved Profiles/</strong> permanently deletes all saved profile JSON files.
+    </p>
+  `;
+
+  openModal({
+    title: 'Reset Global Settings to Default',
+    icon: 'reset_sicon.png',
+    size: 'narrow',
+    rclone: true,
+    bodyNode: node,
+    buttons: [
+      {
+        label: 'Reset to Default',
+        className: 'btn-danger',
+        onClick: async (h) => {
+          const keepProfiles = node.querySelector('#rcResetKeepProfiles').checked;
+          const keepSmtp = node.querySelector('#rcResetKeepSmtp').checked;
+          try {
+            const res = await api.post('/api/config/reset', { keepProfiles, keepSmtp });
+            if (typeof onReset === 'function') onReset(res);
+            toast('Global settings reset to defaults.', 'rc');
+            h.close();
+          } catch (err) {
+            toast(err.message, 'err');
+          }
+        },
+      },
+      { label: 'Cancel' },
+    ],
+  });
+}

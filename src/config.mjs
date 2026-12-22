@@ -170,14 +170,12 @@ export const DEFAULT_GLOBAL_EXCLUDES = [
   '*\\thumbs.db',
   '*/.Trash-*/',
   '*/.recycle/',
-  '*.ffs_gui',
-  '*.ffs_batch',
 ].join('\n');
 
 export function createDefaultGlobalFilterConfig() {
   return {
     ...createDefaultFilterConfig(),
-    // Editable upstream FreeFileSync default excludes from config.h + FFS config file protection
+    // Editable upstream FreeFileSync default excludes from config.h
     excludeFilter: DEFAULT_GLOBAL_EXCLUDES,
   };
 }
@@ -371,8 +369,72 @@ function deepMerge(target, source) {
   return out;
 }
 
+function sanitizeDirectionCfg(dirCfg, fallback) {
+  if (!dirCfg || typeof dirCfg !== 'object' || Array.isArray(dirCfg)) {
+    return fallback ? deepMerge({}, fallback) : getDefaultDirectionCfg(SyncVariant.twoWay);
+  }
+  const mode = dirCfg.mode === 'diff' ? 'diff' : 'change';
+  if (mode === 'diff') {
+    const base = getMirrorDirSet();
+    const d = dirCfg.dirs && typeof dirCfg.dirs === 'object' ? dirCfg.dirs : {};
+    return {
+      mode: 'diff',
+      dirs: {
+        leftOnly:   d.leftOnly   || base.leftOnly,
+        rightOnly:  d.rightOnly  || base.rightOnly,
+        leftNewer:  d.leftNewer  || base.leftNewer,
+        rightNewer: d.rightNewer || base.rightNewer,
+      },
+    };
+  }
+  const base = getTwoWayDirSet();
+  const d = dirCfg.dirs && typeof dirCfg.dirs === 'object' ? dirCfg.dirs : {};
+  const l = d.left && typeof d.left === 'object' ? d.left : {};
+  const r = d.right && typeof d.right === 'object' ? d.right : {};
+  return {
+    mode: 'change',
+    dirs: {
+      left: {
+        create:  l.create  || base.left.create,
+        update:  l.update  || base.left.update,
+        delete_: l.delete_ || base.left.delete_,
+      },
+      right: {
+        create:  r.create  || base.right.create,
+        update:  r.update  || base.right.update,
+        delete_: r.delete_ || base.right.delete_,
+      },
+    },
+  };
+}
+
+function sanitizePairConfig(pairCfg) {
+  const base = createDefaultPairConfig();
+  const src = pairCfg && typeof pairCfg === 'object' ? pairCfg : {};
+  const localCmpCfg = src.localCmpCfg && typeof src.localCmpCfg === 'object'
+    ? deepMerge(createDefaultCompConfig(), src.localCmpCfg)
+    : null;
+  let localSyncCfg = null;
+  if (src.localSyncCfg && typeof src.localSyncCfg === 'object') {
+    localSyncCfg = deepMerge(createDefaultSyncConfig(), src.localSyncCfg);
+    localSyncCfg.directionCfg = sanitizeDirectionCfg(src.localSyncCfg.directionCfg, localSyncCfg.directionCfg);
+  }
+  return {
+    folderPathPhraseLeft: typeof src.folderPathPhraseLeft === 'string' ? src.folderPathPhraseLeft : base.folderPathPhraseLeft,
+    folderPathPhraseRight: typeof src.folderPathPhraseRight === 'string' ? src.folderPathPhraseRight : base.folderPathPhraseRight,
+    localCmpCfg,
+    localSyncCfg,
+    localFilter: deepMerge(createDefaultFilterConfig(), src.localFilter || {}),
+  };
+}
+
 export function sanitizeMainConfig(cfg) {
-  const merged = deepMerge(createDefaultMainConfig(), cfg || {});
+  const raw = cfg && typeof cfg === 'object' ? cfg : {};
+  const merged = deepMerge(createDefaultMainConfig(), raw);
+  merged.syncCfg.directionCfg = sanitizeDirectionCfg(raw.syncCfg?.directionCfg, merged.syncCfg.directionCfg);
+  if (raw.globalFilter && typeof raw.globalFilter === 'object') {
+    merged.globalFilter = deepMerge(createDefaultFilterConfig(), raw.globalFilter);
+  }
   merged.autoRetryCount = clampInt(merged.autoRetryCount, 0, 100, 0);
   merged.autoRetryDelaySec = clampInt(merged.autoRetryDelaySec, 0, 3600, 5);
   merged.rcloneTransfers = clampInt(merged.rcloneTransfers, 1, 32, 1);
@@ -380,9 +442,9 @@ export function sanitizeMainConfig(cfg) {
   merged.rcloneMaxDelete = clampInt(merged.rcloneMaxDelete, 0, 1000000, 50);
   merged.rcloneModifyWindowSec = clampInt(merged.rcloneModifyWindowSec, 0, 86400, 1);
 
-  if (merged.deviceParallelOps && typeof merged.deviceParallelOps === 'object') {
+  if (raw.deviceParallelOps && typeof raw.deviceParallelOps === 'object') {
     const clean = {};
-    for (const [k, v] of Object.entries(merged.deviceParallelOps)) {
+    for (const [k, v] of Object.entries(raw.deviceParallelOps)) {
       const n = clampInt(v, 1, 32, 1);
       if (n > 1) clean[k] = n;
     }
@@ -391,9 +453,10 @@ export function sanitizeMainConfig(cfg) {
     merged.deviceParallelOps = {};
   }
 
-  if (!Array.isArray(merged.additionalPairs)) merged.additionalPairs = [];
-  merged.firstPair = deepMerge(createDefaultPairConfig(), merged.firstPair || {});
-  merged.additionalPairs = merged.additionalPairs.map((p) => deepMerge(createDefaultPairConfig(), p || {}));
+  merged.firstPair = sanitizePairConfig(raw.firstPair);
+  merged.additionalPairs = Array.isArray(raw.additionalPairs)
+    ? raw.additionalPairs.map((p) => sanitizePairConfig(p))
+    : [];
   return merged;
 }
 

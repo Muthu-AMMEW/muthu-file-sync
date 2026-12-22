@@ -33,6 +33,7 @@ import {
   openCloudQuotaDialog,
   openStorageDiagnostics,
   openRcloneInfo,
+  openResetGlobalConfigDialog,
 } from './extensions_rclone.js';
 import { openSmtpSettingsDialog } from './extensions_smtp.js';
 
@@ -78,6 +79,77 @@ const DIFF_VIEW_BUTTONS = [
   { key: 'rightOnly',  icon: 'cat_right_only_sicon.png',label: 'Right only' },
 ];
 
+const FACTORY_DEFAULT_EXCLUDES = [
+  '\\System Volume Information\\',
+  '\\$Recycle.Bin\\',
+  '\\RECYCLE?\\',
+  '\\Recovery\\',
+  '*\\thumbs.db',
+  '*/.Trash-*/',
+  '*/.recycle/',
+].join('\n');
+
+function deepClone(value) {
+  return JSON.parse(JSON.stringify(value));
+}
+
+export function buildCleanMainConfig(defaultFilter = null) {
+  const filterSrc = defaultFilter && typeof defaultFilter === 'object'
+    ? deepClone(defaultFilter)
+    : {
+        includeFilter: '*',
+        excludeFilter: FACTORY_DEFAULT_EXCLUDES,
+        timeSpan: 0,
+        unitTimeSpan: 'none',
+        sizeMin: 0,
+        unitSizeMin: 'none',
+        sizeMax: 0,
+        unitSizeMax: 'none',
+      };
+  return {
+    cmpCfg: { compareVar: 'timeSize', handleSymlinks: 'exclude', ignoreTimeShiftMinutes: [] },
+    syncCfg: {
+      directionCfg: {
+        mode: 'change',
+        dirs: {
+          left: { create: 'right', update: 'right', delete_: 'right' },
+          right: { create: 'left', update: 'left', delete_: 'left' },
+        },
+      },
+      deletionVariant: 'recycler',
+      versioningFolderPhrase: '',
+      versioningStyle: 'replace',
+      versionMaxAgeDays: 0,
+      versionCountMin: 0,
+      versionCountMax: 0,
+    },
+    globalFilter: filterSrc,
+    firstPair: {
+      folderPathPhraseLeft: '',
+      folderPathPhraseRight: '',
+      localCmpCfg: null,
+      localSyncCfg: null,
+      localFilter: { includeFilter: '*', excludeFilter: '', timeSpan: 0, unitTimeSpan: 'none', sizeMin: 0, unitSizeMin: 'none', sizeMax: 0, unitSizeMax: 'none' },
+    },
+    additionalPairs: [],
+    deviceParallelOps: {},
+    ignoreErrors: false,
+    autoRetryCount: 0,
+    autoRetryDelaySec: 5,
+    postSyncCommand: '',
+    postSyncCondition: 'completion',
+    altLogFolderPathPhrase: '',
+    emailNotifyAddress: '',
+    emailNotifyCondition: 'always',
+    rcloneMaxDelete: 50,
+    rcloneMaxDeleteMode: 'count',
+    rcloneModifyWindowSec: 1,
+    rcloneTransfers: 1,
+    rcloneCheckers: 1,
+    rcloneExtraArgs: '',
+  };
+}
+
 class MainDialog {
   constructor() {
     this.platform = {};
@@ -85,6 +157,7 @@ class MainDialog {
     this.globalCfg = null;
     this.mainCfg = null;
     this.profiles = [];
+    this.activeNotes = '';
     this.activeProfileName = '';
     this.activeProfileId = '';
     this.rows = [];
@@ -246,9 +319,14 @@ class MainDialog {
       this.platform = data.platform || {};
       this.version = data.version || {};
       this.globalCfg = data.config;
-      this.mainCfg = data.config.activeConfig;
+      // Always start clean on "Untitled" with defaultFilter (do NOT leak unsaved activeConfig or stale lastSelectedFile)
+      this.mainCfg = buildCleanMainConfig(data.config?.defaultFilter);
       this.profiles = data.profiles || [];
-      this.activeProfileId = data.config?.mainDlg?.config?.lastSelectedFile || '';
+      this.activeNotes = '';
+      this.activeProfileId = '';
+      this.activeProfileName = '';
+      this.isDirty = false;
+      this.rows = [];
       this.viewMode = data.config?.mainDlg?.gridViewType || 'action';
       this.viewFilter = { ...DEFAULT_VIEW_FILTER, ...(data.config?.mainDlg?.viewFilterDefault || {}) };
 
@@ -262,23 +340,16 @@ class MainDialog {
       }
       this.applyTheme(this.globalCfg.appColorTheme || 'System');
       this.folderSelector.render(this.mainCfg);
-      this.cfgGrid.setProfiles(this.profiles, this.activeProfileId);
+      this.cfgGrid.setProfiles(this.profiles, '');
       this.fileGrid.setViewMode(this.viewMode);
       this.fileGrid.setViewFilter(this.viewFilter);
+      this.fileGrid.setData([], this._getActivePairs());
+      this._refreshOverview();
       this._updateSideHeaders();
       this._updateViewModeIcon();
       this._updateVariantLabels();
       this.refreshDerivedStats();
       this._updateJobBadge();
-
-      // Restore last comparison if present in backend memory
-      const last = await api.get('/api/compare/last').catch(() => null);
-      if (last?.comparison?.rows?.length) {
-        this.rows = last.comparison.rows;
-        this.fileGrid.setData(this.rows, this._getActivePairs());
-        this._refreshOverview();
-        this.refreshDerivedStats();
-      }
     } catch (err) {
       toast(`Failed to initialize: ${err.message}`, 'err', 6000);
     }
@@ -391,6 +462,9 @@ class MainDialog {
       case 'rclone-quota': openCloudQuotaDialog(); break;
       case 'rclone-storage-diag': openStorageDiagnostics(); break;
       case 'rclone-info': openRcloneInfo(); break;
+      case 'rclone-reset-config':
+        openResetGlobalConfigDialog({ onReset: (res) => this._applyResetGlobalConfig(res) });
+        break;
     }
   }
 
@@ -449,6 +523,7 @@ class MainDialog {
           disabled: !clipObj,
           onClick: () => {
             this.mainCfg.globalFilter = { ...this.mainCfg.globalFilter, ...clipObj };
+            this.isDirty = true;
             this.persistActiveConfig();
             toast('Pasted filter settings.', 'ok');
           },
@@ -463,6 +538,7 @@ class MainDialog {
               await navigator.clipboard.writeText(JSON.stringify(this.mainCfg.globalFilter));
             } catch { /* ignore */ }
             this.mainCfg.globalFilter = { includeFilter: '*', excludeFilter: '', timeSpan: 0, unitTimeSpan: 'none', sizeMin: 0, unitSizeMin: 'none', sizeMax: 0, unitSizeMax: 'none' };
+            this.isDirty = true;
             this.persistActiveConfig();
             toast('Cut global filter settings.', 'info');
           },
@@ -820,17 +896,15 @@ class MainDialog {
 
   _schedulePersistConfig() {
     clearTimeout(this.saveTimer);
-    this.saveTimer = setTimeout(() => this.persistActiveConfig(), 500);
+    this.saveTimer = null;
   }
 
   async persistActiveConfig() {
-    if (!this.globalCfg || !this.mainCfg) return;
-    this.globalCfg.activeConfig = this.mainCfg;
-    try {
-      await api.put('/api/config', { config: { activeConfig: this.mainCfg } });
-    } catch {
-      // non-fatal background save
-    }
+    // Do NOT silently persist unsaved job edits or overwrite defaultFilter in config.json.
+    // Global preferences (theme, defaultFilter, overview, viewFilterDefault, smtp, externalApps,
+    // logFolderPhrase, folder history) are persisted explicitly by their own handlers.
+    clearTimeout(this.saveTimer);
+    this.saveTimer = null;
   }
 
   // -------------------------------------------------------------------------
@@ -893,64 +967,17 @@ class MainDialog {
       if (!ok) return;
     }
 
-    const defaultFilter = JSON.parse(JSON.stringify(this.globalCfg?.defaultFilter || {
-      includeFilter: '*',
-      excludeFilter: '\\System Volume Information\\\n\\$Recycle.Bin\\\n\\RECYCLE?\\\n\\Recovery\\\n*\\thumbs.db\n*/.Trash-*/\n*/.recycle/\n*.ffs_gui\n*.ffs_batch',
-      timeSpan: 0,
-      unitTimeSpan: 'none',
-      sizeMin: 0,
-      unitSizeMin: 'none',
-      sizeMax: 0,
-      unitSizeMax: 'none',
-    }));
-
-    this.mainCfg = {
-      cmpCfg: { compareVar: 'timeSize', handleSymlinks: 'exclude', ignoreTimeShiftMinutes: [] },
-      syncCfg: {
-        directionCfg: {
-          mode: 'change',
-          dirs: {
-            left: { create: 'right', update: 'right', delete_: 'right' },
-            right: { create: 'left', update: 'left', delete_: 'left' },
-          },
-        },
-        deletionVariant: 'recycler',
-        versioningFolderPhrase: '',
-        versioningStyle: 'replace',
-        versionMaxAgeDays: 0,
-        versionCountMin: 0,
-        versionCountMax: 0,
-      },
-      globalFilter: defaultFilter,
-      firstPair: {
-        folderPathPhraseLeft: '',
-        folderPathPhraseRight: '',
-        localCmpCfg: null,
-        localSyncCfg: null,
-        localFilter: { includeFilter: '*', excludeFilter: '', timeSpan: 0, unitTimeSpan: 'none', sizeMin: 0, unitSizeMin: 'none', sizeMax: 0, unitSizeMax: 'none' },
-      },
-      additionalPairs: [],
-      deviceParallelOps: {},
-      ignoreErrors: false,
-      autoRetryCount: 0,
-      autoRetryDelaySec: 5,
-      postSyncCommand: '',
-      postSyncCondition: 'completion',
-      altLogFolderPathPhrase: '',
-      emailNotifyAddress: '',
-      emailNotifyCondition: 'always',
-      rcloneMaxDelete: 50,
-      rcloneMaxDeleteMode: 'count',
-      rcloneModifyWindowSec: 1,
-      rcloneTransfers: 1,
-      rcloneCheckers: 1,
-      rcloneExtraArgs: '',
-    };
-    if (this.globalCfg) this.globalCfg.notes = '';
+    this.mainCfg = buildCleanMainConfig(this.globalCfg?.defaultFilter);
+    this.activeNotes = '';
     this.activeProfileId = '';
     this.activeProfileName = '';
     this.isDirty = false;
     this.rows = [];
+    if (this.globalCfg) {
+      this.globalCfg.activeConfig = deepClone(this.mainCfg);
+      this.globalCfg.notes = '';
+      if (this.globalCfg.mainDlg?.config) this.globalCfg.mainDlg.config.lastSelectedFile = '';
+    }
     this.folderSelector.render(this.mainCfg);
     this.fileGrid.setData([], this._getActivePairs());
     this._refreshOverview();
@@ -959,7 +986,10 @@ class MainDialog {
     this._updateSideHeaders();
     this._updateJobBadge();
     this.refreshDerivedStats();
-    await api.put('/api/config', { config: { activeConfig: this.mainCfg, notes: '' } }).catch(() => {});
+    await Promise.all([
+      api.put('/api/config', { config: { activeConfig: this.mainCfg, notes: '', mainDlg: { config: { lastSelectedFile: '' } } } }).catch(() => {}),
+      api.del('/api/compare/last').catch(() => {}),
+    ]);
   }
 
   async saveConfig(forceSaveAs = false, isBatch = false) {
@@ -976,10 +1006,19 @@ class MainDialog {
     }
 
     try {
-      const res = await api.post('/api/profiles', { name, mainCfg: this.mainCfg, isBatch });
+      const res = await api.post('/api/profiles', {
+        name,
+        mainCfg: this.mainCfg,
+        notes: this.activeNotes || '',
+        gridViewType: this.viewMode,
+        isBatch,
+      });
       this.activeProfileId = res.profile.id;
       this.activeProfileName = res.profile.name;
       this.isDirty = false;
+      if (this.globalCfg?.mainDlg?.config) {
+        this.globalCfg.mainDlg.config.lastSelectedFile = res.profile.id;
+      }
       const listRes = await api.get('/api/profiles');
       this.profiles = listRes.profiles || [];
       this.cfgGrid.setProfiles(this.profiles, this.activeProfileId);
@@ -1002,24 +1041,69 @@ class MainDialog {
     try {
       const res = await api.get(`/api/profiles/${encodeURIComponent(id)}`);
       const p = res.profile;
-      this.mainCfg = p.mainCfg;
+      this.mainCfg = deepClone(p.mainCfg);
+      this.activeNotes = p.notes || '';
+      this.viewMode = p.gridViewType || 'action';
       this.activeProfileId = p.id;
       this.activeProfileName = p.name;
       this.isDirty = false;
       this.rows = [];
+      if (this.globalCfg?.mainDlg?.config) {
+        this.globalCfg.mainDlg.config.lastSelectedFile = p.id;
+      }
+      this.fileGrid.setViewMode(this.viewMode);
+      this._updateViewModeIcon();
       this.folderSelector.render(this.mainCfg);
       this.fileGrid.setData([], this._getActivePairs());
       this._refreshOverview();
+      this.cfgGrid.setProfiles(this.profiles, this.activeProfileId);
       this._updateVariantLabels();
       this._updateSideHeaders();
       this._updateJobBadge();
       this.refreshDerivedStats();
-      this.persistActiveConfig();
+      await Promise.all([
+        api.del('/api/compare/last').catch(() => {}),
+        api.put('/api/config', { config: { mainDlg: { config: { lastSelectedFile: p.id } } } }).catch(() => {}),
+      ]);
       this.toggleMobileSidebar(false);
       toast(`Loaded "${p.name}"`, 'info');
     } catch (err) {
       toast(err.message, 'err');
     }
+  }
+
+  _applyResetGlobalConfig(res) {
+    this.globalCfg = res?.config || this.globalCfg;
+    this.profiles = Array.isArray(res?.profiles) ? res.profiles : [];
+    this.mainCfg = buildCleanMainConfig(this.globalCfg?.defaultFilter);
+    this.activeNotes = '';
+    this.activeProfileId = '';
+    this.activeProfileName = '';
+    this.isDirty = false;
+    this.rows = [];
+    this.viewMode = this.globalCfg?.mainDlg?.gridViewType || 'action';
+    this.viewFilter = { ...DEFAULT_VIEW_FILTER, ...(this.globalCfg?.mainDlg?.viewFilterDefault || {}) };
+    this.showConfig = true;
+    this.showOverview = true;
+    this._savePanelVisibility();
+    this.applySidebarVisibility();
+
+    this.folderSelector.setHistory([], []);
+    if (this.globalCfg?.mainDlg?.overview) {
+      this.treeGrid.applyPrefs(this.globalCfg.mainDlg.overview);
+    }
+    this.applyTheme(this.globalCfg?.appColorTheme || 'System');
+    this.folderSelector.render(this.mainCfg);
+    this.cfgGrid.setProfiles(this.profiles, '');
+    this.fileGrid.setViewMode(this.viewMode);
+    this.fileGrid.setViewFilter(this.viewFilter);
+    this.fileGrid.setData([], this._getActivePairs());
+    this._refreshOverview();
+    this._updateViewModeIcon();
+    this._updateVariantLabels();
+    this._updateSideHeaders();
+    this._updateJobBadge();
+    this.refreshDerivedStats();
   }
 
   async deleteProfile(p) {
@@ -1440,6 +1524,13 @@ class MainDialog {
   }
 
   _bindKeyboard() {
+    window.addEventListener('beforeunload', (e) => {
+      if (this.isDirty) {
+        e.preventDefault();
+        e.returnValue = '';
+      }
+    });
+
     window.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
         if (closeContextMenu()) return;
@@ -1584,8 +1675,8 @@ class MainDialog {
       platform: this.platform,
       initialTab: tab,
       initialPairIndex: pairIndex === null ? -1 : pairIndex,
-      notes: this.globalCfg?.notes || '',
-      onSaveNotes: (n) => { if (this.globalCfg) this.globalCfg.notes = n; },
+      notes: this.activeNotes || '',
+      onSaveNotes: (n) => { this.activeNotes = String(n || ''); },
     });
     if (!updated) return;
     this.mainCfg = updated;
@@ -1613,6 +1704,7 @@ class MainDialog {
         if (res.parallelOps > 1) this.mainCfg.deviceParallelOps[`remote:${remoteName}`] = res.parallelOps;
         else delete this.mainCfg.deviceParallelOps[`remote:${remoteName}`];
       }
+      this.isDirty = true;
     }
     this.folderSelector.render(this.mainCfg);
     this.persistActiveConfig();

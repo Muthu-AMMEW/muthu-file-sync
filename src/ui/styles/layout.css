@@ -400,6 +400,14 @@ button, input, select, textarea {
 .cfg-table {
   table-layout: fixed;
 }
+.cfg-table th.sortable {
+  cursor: pointer;
+  user-select: none;
+}
+.cfg-table th.sortable:hover {
+  background: var(--bg-btn-hover);
+  color: var(--fg-text);
+}
 .cfg-table th.col-name, .cfg-table td.col-name {
   width: auto;
 }

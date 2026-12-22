@@ -44,7 +44,7 @@ function parentCloudSpec(spec) {
 
 function clampParallel(val) {
   const n = parseInt(val, 10);
-  if (!Number.isFinite(n)) return 4;
+  if (!Number.isFinite(n)) return 1;
   return Math.max(1, Math.min(32, n));
 }
 
@@ -53,10 +53,136 @@ function sanitizeRemoteName(raw, fallback = 'remote') {
   return s || fallback;
 }
 
+function suggestRemoteName(base, accounts = []) {
+  const used = new Set((accounts || []).map((a) => String(a.name || '').toLowerCase()));
+  if (!used.has(base.toLowerCase())) return base;
+  for (let i = 2; i < 1000; i++) {
+    const candidate = `${base}${i}`;
+    if (!used.has(candidate.toLowerCase())) return candidate;
+  }
+  return `${base}_${Date.now()}`;
+}
+
+// ---------------------------------------------------------------------------
+// Google Drive Credentials Popup (rclone client_id / client_secret / scope)
+// Used by BOTH the native "Google Drive" tab and "More Clouds" tab so the
+// native tab stays 1:1 clean when idle while supporting custom OAuth creds.
+// ---------------------------------------------------------------------------
+export function openGoogleDriveAddDialog({ accounts = [], defaultName = '' } = {}) {
+  const initialName = defaultName || suggestRemoteName('gdrive', accounts);
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (val, h) => {
+      if (settled) return;
+      settled = true;
+      h.close();
+      resolve(val);
+    };
+
+    const node = document.createElement('div');
+    node.className = 'rclone-ext gd-cred-form';
+    node.innerHTML = `
+      <div class="field-row">
+        <label for="gdName">Account name (<code>rclone</code> remote name):</label>
+        <input type="text" class="text-input" id="gdName" value="${escapeHtml(initialName)}" placeholder="gdrive" autocomplete="off">
+      </div>
+      <div class="field-row">
+        <label for="gdClientId">Google OAuth Client ID (<code>client_id</code>) <span class="gd-cred-opt">optional</span>:</label>
+        <input type="text" class="text-input" id="gdClientId" placeholder="xxxx.apps.googleusercontent.com" autocomplete="off">
+      </div>
+      <div class="field-row">
+        <label for="gdClientSecret">Google OAuth Client Secret (<code>client_secret</code>) <span class="gd-cred-opt">optional</span>:</label>
+        <input type="password" class="text-input" id="gdClientSecret" placeholder="GOCSPX-..." autocomplete="new-password">
+        <label class="ffs-cs-chk" style="margin-top:4px"><input type="checkbox" id="gdShowSecret"> Show client secret</label>
+      </div>
+      <div class="field-row">
+        <label for="gdScope">Access scope (<code>scope</code>):</label>
+        <select class="select-input" id="gdScope">
+          <option value="">Default (full Google Drive access)</option>
+          <option value="drive">drive — Full access (excluding App Data)</option>
+          <option value="drive.file">drive.file — Only files created by rclone</option>
+          <option value="drive.readonly">drive.readonly — Read-only access</option>
+          <option value="drive.appfolder">drive.appfolder — App Data folder only</option>
+          <option value="drive.metadata.readonly">drive.metadata.readonly — Metadata read-only</option>
+        </select>
+      </div>
+      <details class="gd-cred-adv">
+        <summary>Advanced options (optional)</summary>
+        <div class="field-row" style="margin-top:8px">
+          <label for="gdRootFolderId">Root folder ID (<code>root_folder_id</code>):</label>
+          <input type="text" class="text-input" id="gdRootFolderId" placeholder="Optional Google Drive folder ID" autocomplete="off">
+        </div>
+        <div class="field-row" style="margin-bottom:0">
+          <label for="gdServiceAcct">Service account JSON path (<code>service_account_file</code>):</label>
+          <input type="text" class="text-input" id="gdServiceAcct" placeholder="Leave blank for browser OAuth login" autocomplete="off">
+        </div>
+      </details>
+      <p class="gd-cred-hint">
+        Leave <code>client_id</code> and <code>client_secret</code> blank to use <code>rclone</code>'s built-in shared credentials, or enter your own Google Cloud OAuth credentials for faster and more reliable access.
+      </p>
+    `;
+
+    const secretInput = node.querySelector('#gdClientSecret');
+    node.querySelector('#gdShowSecret').addEventListener('change', (e) => {
+      secretInput.type = e.target.checked ? 'text' : 'password';
+    });
+
+    const nameInput = node.querySelector('#gdName');
+    const submit = (h) => {
+      const name = sanitizeRemoteName(nameInput.value.trim(), '');
+      if (!name) {
+        toast('Please enter a valid account name.', 'warn');
+        nameInput.focus();
+        return;
+      }
+      const clientId = node.querySelector('#gdClientId').value.trim();
+      const clientSecret = secretInput.value.trim();
+      if ((clientId && !clientSecret) || (!clientId && clientSecret)) {
+        toast('Enter both client_id and client_secret, or leave both blank.', 'warn');
+        (clientId ? secretInput : node.querySelector('#gdClientId')).focus();
+        return;
+      }
+      const scope = node.querySelector('#gdScope').value;
+      const rootFolderId = node.querySelector('#gdRootFolderId').value.trim();
+      const serviceAccountFile = node.querySelector('#gdServiceAcct').value.trim();
+
+      const params = {};
+      if (clientId) params.client_id = clientId;
+      if (clientSecret) params.client_secret = clientSecret;
+      if (scope) params.scope = scope;
+      if (rootFolderId) params.root_folder_id = rootFolderId;
+      if (serviceAccountFile) params.service_account_file = serviceAccountFile;
+
+      finish({ name, type: 'drive', params, allowOAuth: !serviceAccountFile }, h);
+    };
+
+    const modal = openModal({
+      title: 'Add Google Drive Connection',
+      icon: 'google_drive.png',
+      rclone: true,
+      bodyNode: node,
+      buttons: [
+        { label: 'Connect / Authorize', className: 'btn-primary', onClick: submit },
+        { label: 'Cancel', onClick: (h) => finish(null, h) },
+      ],
+      onClose: () => {
+        if (!settled) {
+          settled = true;
+          resolve(null);
+        }
+      },
+    });
+    nameInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') submit(modal);
+    });
+    setTimeout(() => { nameInput.focus(); nameInput.select(); }, 20);
+  });
+}
+
 // ---------------------------------------------------------------------------
 // Temporary OAuth Progress Popup (shown ONLY while Add Connection OAuth runs!)
 // ---------------------------------------------------------------------------
-function openOAuthWaitModal(remoteName, onCancel) {
+function openOAuthWaitModal(remoteName, { icon = 'google_drive.png', onCancel } = {}) {
   const node = document.createElement('div');
   node.innerHTML = `
     <div style="font-weight:600;margin-bottom:8px" id="oaState">Waiting for authorization for "${escapeHtml(remoteName)}"...</div>
@@ -81,7 +207,7 @@ function openOAuthWaitModal(remoteName, onCancel) {
 
   const modal = openModal({
     title: 'Authorize Account',
-    icon: 'google_drive.png',
+    icon,
     rclone: true,
     size: 'narrow',
     bodyNode: node,
@@ -305,6 +431,8 @@ export async function openCloudSetupDialog({
   let selectedMoreName = '';
   let selectedMoreProvider = '';
   let addingMore = false;
+  let userPickedTab = false;
+  let dataLoading = true;
 
   return new Promise((resolve) => {
     let settled = false;
@@ -577,7 +705,19 @@ export async function openCloudSetupDialog({
 
     const renderMoreProviders = () => {
       const q = moreSearchInput.value.trim().toLowerCase();
-      const extra = providers.filter((p) => !p.isPrimary && (!q || p.name.toLowerCase().includes(q) || p.description.toLowerCase().includes(q)));
+      if (dataLoading && !providers.length) {
+        moreProviderSel.innerHTML = `<option disabled value="">Loading providers...</option>`;
+        return;
+      }
+      // Include Google Drive ("drive") in More Clouds as well as the native Google Drive tab
+      const extra = providers.filter(
+        (p) => (p.name === 'drive' || !p.isPrimary) && (!q || p.name.toLowerCase().includes(q) || p.description.toLowerCase().includes(q))
+      );
+      extra.sort((a, b) => {
+        if (a.name === 'drive' && b.name !== 'drive') return -1;
+        if (b.name === 'drive' && a.name !== 'drive') return 1;
+        return a.description.localeCompare(b.description);
+      });
       moreProviderSel.innerHTML = '';
       for (const p of extra) {
         const opt = document.createElement('option');
@@ -589,13 +729,17 @@ export async function openCloudSetupDialog({
       if (!selectedMoreProvider && extra.length) {
         selectedMoreProvider = extra[0].name;
         moreProviderSel.value = selectedMoreProvider;
+      } else if (selectedMoreProvider && !extra.some((p) => p.name === selectedMoreProvider) && extra.length) {
+        selectedMoreProvider = extra[0].name;
+        moreProviderSel.value = selectedMoreProvider;
       }
     };
 
     const renderMoreAccounts = () => {
-      const extraAccounts = accounts.filter((a) => a.type !== 'drive' && a.type !== 'sftp' && a.type !== 'ftp');
+      // Include Google Drive remotes in More Clouds alongside non-SFTP/FTP remotes
+      const extraAccounts = accounts.filter((a) => a.type === 'drive' || (a.type !== 'sftp' && a.type !== 'ftp'));
       if (!extraAccounts.length) {
-        moreListEl.innerHTML = `<div class="ffs-cs-list-empty">No other cloud remotes yet</div>`;
+        moreListEl.innerHTML = `<div class="ffs-cs-list-empty">No cloud remotes yet</div>`;
         moreRemoveBtn.disabled = true;
         return;
       }
@@ -721,46 +865,60 @@ export async function openCloudSetupDialog({
       return remoteName;
     };
 
+    const connectGoogleDrive = async () => {
+      const cfg = await openGoogleDriveAddDialog({ accounts });
+      if (!cfg) return;
+      const oauthPopup = cfg.allowOAuth ? openOAuthWaitModal(cfg.name, { icon: 'google_drive.png' }) : null;
+      try {
+        const created = await api.post('/api/cloud/accounts', cfg);
+        selectedGdriveName = created.name;
+        selectedMoreName = created.name;
+        await refreshAccounts();
+        toast(`Connected Google Drive account "${created.name}:".`, 'ok');
+      } catch (err) {
+        toast(err.message, 'err', 5000);
+      } finally {
+        if (oauthPopup) oauthPopup.close();
+      }
+    };
+
     const openMoreAddForm = () => {
       const type = moreProviderSel.value || selectedMoreProvider;
       if (!type) {
         toast('Select a provider first.', 'warn');
         return;
       }
+      if (type === 'drive') {
+        moreFormEl.hidden = true;
+        addingMore = false;
+        connectGoogleDrive();
+        return;
+      }
       const pDef = providers.find((p) => p.name === type);
       const isOAuth = Boolean(pDef?.hasOAuth);
       addingMore = true;
 
-      if (isOAuth) {
-        moreFormEl.innerHTML = `
-          <div class="field-row" style="grid-column:1/-1;margin:0">
-            <label>Remote name (${escapeHtml(pDef?.description || type)}):</label>
-            <div style="display:flex;gap:6px">
-              <input type="text" class="text-input" id="mfName" value="${escapeHtml(`my_${type.replace(/\s+/g, '_')}`)}" style="flex:1">
-              <button type="button" class="btn btn-rclone" id="mfSubmit">Authorize</button>
-              <button type="button" class="btn" id="mfCancel">Cancel</button>
-            </div>
+      const allOpts = pDef?.options || [];
+      const credOpts = isOAuth
+        ? allOpts.filter((o) => /client_id|client_secret|scope/i.test(o.name))
+        : allOpts.slice(0, 6);
+
+      moreFormEl.innerHTML = `
+        <div class="field-row" style="grid-column:1/-1;margin:0">
+          <label>Remote name (${escapeHtml(pDef?.description || type)}):</label>
+          <input type="text" class="text-input" id="mfName" value="${escapeHtml(suggestRemoteName(`my_${type.replace(/\s+/g, '_')}`, accounts))}">
+        </div>
+        ${credOpts.map((o) => `
+          <div class="field-row" style="margin:0">
+            <label>${escapeHtml(o.name)}${o.required ? ' *' : isOAuth ? ' <span class="gd-cred-opt">optional</span>' : ''}</label>
+            <input type="${o.isPassword || /secret/i.test(o.name) ? 'password' : 'text'}" class="text-input" data-opt="${escapeHtml(o.name)}" placeholder="${escapeHtml(String(o.defaultVal || ''))}" autocomplete="off">
           </div>
-        `;
-      } else {
-        const opts = (pDef?.options || []).slice(0, 6);
-        moreFormEl.innerHTML = `
-          <div class="field-row" style="grid-column:1/-1;margin:0">
-            <label>Remote name (${escapeHtml(pDef?.description || type)}):</label>
-            <input type="text" class="text-input" id="mfName" value="${escapeHtml(`my_${type.replace(/\s+/g, '_')}`)}">
-          </div>
-          ${opts.map((o) => `
-            <div class="field-row" style="margin:0">
-              <label>${escapeHtml(o.name)}${o.required ? ' *' : ''}</label>
-              <input type="${o.isPassword ? 'password' : 'text'}" class="text-input" data-opt="${escapeHtml(o.name)}" placeholder="${escapeHtml(String(o.defaultVal || ''))}">
-            </div>
-          `).join('')}
-          <div style="grid-column:1/-1;display:flex;justify-content:flex-end;gap:6px">
-            <button type="button" class="btn" id="mfCancel">Cancel</button>
-            <button type="button" class="btn btn-rclone" id="mfSubmit">Create</button>
-          </div>
-        `;
-      }
+        `).join('')}
+        <div style="grid-column:1/-1;display:flex;justify-content:flex-end;gap:6px">
+          <button type="button" class="btn" id="mfCancel">Cancel</button>
+          <button type="button" class="btn btn-rclone" id="mfSubmit">${isOAuth ? 'Authorize' : 'Create'}</button>
+        </div>
+      `;
       moreFormEl.hidden = false;
 
       moreFormEl.querySelector('#mfCancel').addEventListener('click', () => {
@@ -777,7 +935,7 @@ export async function openCloudSetupDialog({
         });
         let oauthPopup = null;
         try {
-          if (isOAuth) oauthPopup = openOAuthWaitModal(name);
+          if (isOAuth) oauthPopup = openOAuthWaitModal(name, { icon: 'cloud_small.png' });
           const created = await api.post('/api/cloud/accounts', { name, type, params, allowOAuth: isOAuth });
           selectedMoreName = created.name;
           moreFormEl.hidden = true;
@@ -793,7 +951,10 @@ export async function openCloudSetupDialog({
     };
 
     // Wire events
-    tabs.forEach((t) => t.addEventListener('click', () => setTab(t.dataset.tab)));
+    tabs.forEach((t) => t.addEventListener('click', () => {
+      userPickedTab = true;
+      setTab(t.dataset.tab);
+    }));
     node.querySelectorAll('input[name="csSftpAuth"]').forEach((r) => r.addEventListener('change', updateSftpAuthFields));
 
     showPassChk.addEventListener('change', () => {
@@ -804,27 +965,7 @@ export async function openCloudSetupDialog({
       if (promptPassChk.checked) authPassInput.value = '';
     });
 
-    gdriveAddBtn.addEventListener('click', async () => {
-      const nameRaw = await promptDialog({
-        title: 'Add Google Drive Connection',
-        label: 'Account name (rclone remote name):',
-        defaultValue: accounts.some((a) => a.name === 'gdrive') ? 'gdrive2' : 'gdrive',
-        okLabel: 'Add connection',
-      });
-      if (!nameRaw) return;
-      const name = sanitizeRemoteName(nameRaw, 'gdrive');
-      const oauthPopup = openOAuthWaitModal(name);
-      try {
-        const created = await api.post('/api/cloud/accounts', { name, type: 'drive', allowOAuth: true });
-        selectedGdriveName = created.name;
-        await refreshAccounts();
-        toast(`Connected Google Drive account "${created.name}:".`, 'ok');
-      } catch (err) {
-        toast(err.message, 'err', 5000);
-      } finally {
-        oauthPopup.close();
-      }
-    });
+    gdriveAddBtn.addEventListener('click', connectGoogleDrive);
 
     gdriveRemoveBtn.addEventListener('click', async () => {
       if (!selectedGdriveName) return;
@@ -837,6 +978,7 @@ export async function openCloudSetupDialog({
       if (!ok) return;
       try {
         await api.del(`/api/cloud/accounts/${encodeURIComponent(selectedGdriveName)}`);
+        if (selectedMoreName === selectedGdriveName) selectedMoreName = '';
         selectedGdriveName = '';
         await refreshAccounts();
       } catch (err) {
@@ -846,6 +988,7 @@ export async function openCloudSetupDialog({
 
     moreSearchInput.addEventListener('input', renderMoreProviders);
     moreProviderSel.addEventListener('change', () => { selectedMoreProvider = moreProviderSel.value; });
+    moreProviderSel.addEventListener('dblclick', openMoreAddForm);
     moreAddBtn.addEventListener('click', openMoreAddForm);
     moreRemoveBtn.addEventListener('click', async () => {
       if (!selectedMoreName) return;
@@ -858,6 +1001,7 @@ export async function openCloudSetupDialog({
       if (!ok) return;
       try {
         await api.del(`/api/cloud/accounts/${encodeURIComponent(selectedMoreName)}`);
+        if (selectedGdriveName === selectedMoreName) selectedGdriveName = '';
         selectedMoreName = '';
         await refreshAccounts();
       } catch (err) {
@@ -938,6 +1082,13 @@ export async function openCloudSetupDialog({
         accounts = aRes.accounts || [];
       } catch (err) {
         toast(`Could not load cloud config: ${err.message}`, 'err');
+      } finally {
+        dataLoading = false;
+      }
+
+      if (userPickedTab) {
+        setTab(activeTab);
+        return;
       }
 
       if (initParts.remote) {

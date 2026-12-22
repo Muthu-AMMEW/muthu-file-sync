@@ -13,9 +13,56 @@ function statusIconForResult(res) {
 export class CfgGrid {
   constructor(tbodyEl, callbacks = {}) {
     this.tbodyEl = tbodyEl;
+    this.theadEl = tbodyEl?.closest('table')?.querySelector('thead') || null;
     this.cb = callbacks;
     this.profiles = [];
     this.selectedId = '';
+    this.sortCol = 'name';
+    this.sortAsc = true;
+    this._bindHeader();
+    this._updateSortIndicators();
+  }
+
+  _bindHeader() {
+    if (!this.theadEl) return;
+    this.theadEl.querySelectorAll('th[data-sort]').forEach((th) => {
+      th.classList.add('sortable');
+      th.addEventListener('click', () => {
+        const col = th.dataset.sort;
+        if (this.sortCol === col) this.sortAsc = !this.sortAsc;
+        else {
+          this.sortCol = col;
+          this.sortAsc = col === 'name';
+        }
+        this._updateSortIndicators();
+        this.render();
+      });
+    });
+    this.theadEl.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      openContextMenu(e, [
+        {
+          label: 'Default',
+          icon: 'reset_sicon.png',
+          onClick: () => {
+            this.sortCol = 'name';
+            this.sortAsc = true;
+            this._updateSortIndicators();
+            this.render();
+          },
+        },
+      ]);
+    });
+  }
+
+  _updateSortIndicators() {
+    if (!this.theadEl) return;
+    this.theadEl.querySelectorAll('th .sort-ind').forEach((sp) => { sp.innerHTML = ''; });
+    const iconName = this.sortAsc ? 'sort_ascending.png' : 'sort_descending.png';
+    const active = this.theadEl.querySelector(`th[data-sort="${this.sortCol}"] .sort-ind`);
+    if (active) {
+      active.innerHTML = `<img src="${iconUrl(iconName)}" alt="${this.sortAsc ? '▲' : '▼'}" class="hdr-sort-ico">`;
+    }
   }
 
   setProfiles(profiles = [], selectedId = '') {
@@ -30,8 +77,24 @@ export class CfgGrid {
       return;
     }
 
+    const sorted = this.profiles.slice().sort((a, b) => {
+      let cmp = 0;
+      if (this.sortCol === 'lastSync') {
+        const ta = a.lastSyncTime ? Date.parse(a.lastSyncTime) || 0 : 0;
+        const tb = b.lastSyncTime ? Date.parse(b.lastSyncTime) || 0 : 0;
+        cmp = ta - tb;
+      } else if (this.sortCol === 'status') {
+        const rank = (r) => (r === 'error' || r === 'cancelled' ? 3 : r === 'warning' ? 2 : r === 'success' ? 1 : 0);
+        cmp = rank(a.lastSyncResult) - rank(b.lastSyncResult);
+      } else {
+        cmp = String(a.name || '').localeCompare(String(b.name || ''), undefined, { numeric: true, sensitivity: 'base' });
+      }
+      if (cmp === 0) cmp = String(a.name || '').localeCompare(String(b.name || ''), undefined, { numeric: true, sensitivity: 'base' });
+      return this.sortAsc ? cmp : -cmp;
+    });
+
     this.tbodyEl.innerHTML = '';
-    for (const p of this.profiles) {
+    for (const p of sorted) {
       const tr = document.createElement('tr');
       if (p.id === this.selectedId) tr.classList.add('selected');
       tr.title = `${p.name} (${p.pairCount || 1} pair(s))`;

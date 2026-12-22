@@ -109,6 +109,12 @@
               <span>rclone Version &amp; Config Paths Info</span>
               <span class="rc-tag">rclone</span>
             </button>
+            <div class="menu-sep"></div>
+            <button type="button" class="menu-item" data-action="rclone-reset-config">
+              <img src="/resources/icons/reset_sicon.png" alt="">
+              <span>Reset Global Settings to Default...</span>
+              <span class="rc-tag">rclone</span>
+            </button>
           </div>
         </div>
       </div>
@@ -163,9 +169,9 @@
             <table class="ffs-table cfg-table" id="cfgTable">
               <thead>
                 <tr>
-                  <th class="col-name">Name</th>
-                  <th class="col-sync">Last sync</th>
-                  <th class="col-status" title="Log"><img src="/resources/icons/log_file.png" alt="Log"></th>
+                  <th class="col-name" data-sort="name">Name <span class="sort-ind"></span></th>
+                  <th class="col-sync" data-sort="lastSync">Last sync <span class="sort-ind"></span></th>
+                  <th class="col-status" data-sort="status" title="Log"><img src="/resources/icons/log_file.png" alt="Log"><span class="sort-ind"></span></th>
                 </tr>
               </thead>
               <tbody id="cfgTableBody">
