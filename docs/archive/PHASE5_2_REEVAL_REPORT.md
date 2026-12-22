@@ -1,7 +1,7 @@
 # Phase 5.2 Re-Evaluation & Verification Report — MuthuFileSync
 
-> [!NOTE]
-> **Historical Phase 5.2 snapshot.** Subsequent updates restored `*.ffs_gui` & `*.ffs_batch` syncing (removed from default excludes), fixed full `New`/Profile/Startup lifecycle & `Reset Global Settings to Default...`, added `Google Drive` to `More Clouds` with the `client_id` / `client_secret` / `scope` credentials popup (plus `userPickedTab` async race fix), and added the protected `[MFS-EXT]` upgrade boundary matrix in `AGENTS.md` Section 8.
+> [!WARNING]
+> **ARCHIVED / SUPERSEDED historical snapshot (Phase 5.2).** Do NOT treat old `*.ffs_gui` / `*.ffs_batch` exclusion lines below as current defaults. Subsequent updates restored `*.ffs_gui` & `*.ffs_batch` syncing, fixed full `New`/Profile/Startup lifecycle & `Reset Global Settings`, added `Google Drive` dual availability + `Edit`/`Reconnect` + `client_id`/`client_secret` popup + `Show secret`, scrubbed OAuth secrets, and added `[MFS-EXT]` markers. Current truth lives in `AGENTS.md` and `README.md`.
 
 Exhaustive end-to-end re-evaluation across all 37 files in `src/` against `reference/FreeFileSync_14.14_Source/` (Linux upstream reference: `Makefile`, `config.h` `*/.Trash-*/` & `*/.recycle/`, `config.cpp` `xdg-open`) and Windows FreeFileSync 14.14 behavior.
 

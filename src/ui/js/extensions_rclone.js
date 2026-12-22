@@ -52,7 +52,7 @@ export function openRcloneSettingsDialog(mainCfg, { onSave } = {}) {
       </div>
     </div>
     <p style="margin:6px 0 0;font-size:11.5px;color:var(--fg-muted)">
-      Applies to targeted <code>rclone copyto/moveto</code> calls as well as native <code>bisync/sync/copy</code> runs.
+      Applies to targeted <code>rclone copyto/moveto</code> calls as well as native <code>bisync/sync/copy</code> runs. Stored per configuration profile — click <strong>Save</strong> (<code>Ctrl+S</code>) to keep across restarts.
     </p>
   `;
 
@@ -71,7 +71,7 @@ export function openRcloneSettingsDialog(mainCfg, { onSave } = {}) {
       {
         label: 'OK',
         className: 'btn-primary',
-        onClick: async (h) => {
+        onClick: (h) => {
           const clamp = (v, lo, hi, fb) => {
             const n = parseInt(v, 10);
             return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : fb;
@@ -84,16 +84,12 @@ export function openRcloneSettingsDialog(mainCfg, { onSave } = {}) {
             rcloneCheckers: clamp(node.querySelector('#rcCheckers').value, 1, 32, 1),
             rcloneExtraArgs: node.querySelector('#rcExtraArgs').value.trim(),
           };
-          try {
-            const nextCfg = { ...mainCfg, ...patch };
-            const res = await api.put('/api/config', { config: { activeConfig: nextCfg } });
-            Object.assign(mainCfg, patch);
-            if (typeof onSave === 'function') onSave(res.config?.activeConfig || mainCfg);
-            toast('Saved rclone transfer & safety settings.', 'rc');
-            h.close();
-          } catch (err) {
-            toast(err.message, 'err');
-          }
+          // Per-profile job setting: do NOT silently overwrite config.json activeConfig here.
+          // Caller marks isDirty = true so Save (Ctrl+S) persists it into the profile and confirmSaveConfig warns.
+          Object.assign(mainCfg, patch);
+          if (typeof onSave === 'function') onSave(mainCfg);
+          toast('Applied rclone transfer & safety settings (save profile to persist).', 'rc');
+          h.close();
         },
       },
       { label: 'Cancel' },

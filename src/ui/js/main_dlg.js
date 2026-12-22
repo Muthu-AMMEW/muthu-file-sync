@@ -455,7 +455,12 @@ class MainDialog {
       case 'about': this.openAboutModal(); break;
       // [MFS-EXT:START rclone-menu-actions] DO NOT DELETE/OVERWRITE during FreeFileSync upgrade
       case 'rclone-settings':
-        openRcloneSettingsDialog(this.mainCfg, { onSave: (cfg) => { this.mainCfg = cfg; } });
+        openRcloneSettingsDialog(this.mainCfg, {
+          onSave: (cfg) => {
+            this.mainCfg = cfg;
+            this.isDirty = true;
+          },
+        });
         break;
       case 'ext-smtp':
         openSmtpSettingsDialog(this.globalCfg);
@@ -1126,6 +1131,9 @@ class MainDialog {
         this.activeProfileName = '';
         this._updateJobBadge();
       }
+      if (this.globalCfg?.mainDlg?.config?.lastSelectedFile === p.id) {
+        this.globalCfg.mainDlg.config.lastSelectedFile = '';
+      }
       const listRes = await api.get('/api/profiles');
       this.profiles = listRes.profiles || [];
       this.cfgGrid.setProfiles(this.profiles, this.activeProfileId);
@@ -1158,7 +1166,21 @@ class MainDialog {
     this._setBusy(true);
     this.progress.open('Comparing Folders (F5)');
     try {
-      const res = await api.post('/api/compare', { mainCfg: this.mainCfg, persist: true });
+      const res = await api.post('/api/compare', {
+        mainCfg: this.mainCfg,
+        persist: false,
+        persistHistoryOnly: true,
+      });
+      if (res.folderHistoryLeft || res.folderHistoryRight) {
+        if (this.globalCfg?.mainDlg) {
+          if (Array.isArray(res.folderHistoryLeft)) this.globalCfg.mainDlg.folderHistoryLeft = res.folderHistoryLeft;
+          if (Array.isArray(res.folderHistoryRight)) this.globalCfg.mainDlg.folderHistoryRight = res.folderHistoryRight;
+        }
+        this.folderSelector.setHistory(
+          this.globalCfg?.mainDlg?.folderHistoryLeft || [],
+          this.globalCfg?.mainDlg?.folderHistoryRight || []
+        );
+      }
       this.rows = res.comparison?.rows || [];
       this.fileGrid.setData(this.rows, this._getActivePairs());
       this._refreshOverview();

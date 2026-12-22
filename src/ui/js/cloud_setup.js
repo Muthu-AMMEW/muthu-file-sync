@@ -11,6 +11,7 @@ import {
   escapeHtml,
   iconUrl,
   isCloudSpec,
+  openContextMenu,
   openModal,
   promptDialog,
   toast,
@@ -69,8 +70,11 @@ function suggestRemoteName(base, accounts = []) {
 // Used by BOTH the native "Google Drive" tab and "More Clouds" tab so the
 // native tab stays 1:1 clean when idle while supporting custom OAuth creds.
 // ---------------------------------------------------------------------------
-export function openGoogleDriveAddDialog({ accounts = [], defaultName = '' } = {}) {
-  const initialName = defaultName || suggestRemoteName('gdrive', accounts);
+export function openGoogleDriveAddDialog({ accounts = [], defaultName = '', existing = null } = {}) {
+  const isEdit = Boolean(existing?.name);
+  const existingCfg = existing?.config || {};
+  const hasSavedSecret = Boolean(existingCfg.client_secret);
+  const initialName = isEdit ? existing.name : (defaultName || suggestRemoteName('gdrive', accounts));
   return new Promise((resolve) => {
     let settled = false;
     const finish = (val, h) => {
@@ -85,15 +89,15 @@ export function openGoogleDriveAddDialog({ accounts = [], defaultName = '' } = {
     node.innerHTML = `
       <div class="field-row">
         <label for="gdName">Account name (<code>rclone</code> remote name):</label>
-        <input type="text" class="text-input" id="gdName" value="${escapeHtml(initialName)}" placeholder="gdrive" autocomplete="off">
+        <input type="text" class="text-input" id="gdName" value="${escapeHtml(initialName)}" placeholder="gdrive" autocomplete="off" ${isEdit ? 'disabled' : ''}>
       </div>
       <div class="field-row">
         <label for="gdClientId">Google OAuth Client ID (<code>client_id</code>) <span class="gd-cred-opt">optional</span>:</label>
-        <input type="text" class="text-input" id="gdClientId" placeholder="xxxx.apps.googleusercontent.com" autocomplete="off">
+        <input type="text" class="text-input" id="gdClientId" value="${escapeHtml(isEdit ? (existingCfg.client_id || '') : '')}" placeholder="xxxx.apps.googleusercontent.com" autocomplete="off">
       </div>
       <div class="field-row">
-        <label for="gdClientSecret">Google OAuth Client Secret (<code>client_secret</code>) <span class="gd-cred-opt">optional</span>:</label>
-        <input type="password" class="text-input" id="gdClientSecret" placeholder="GOCSPX-..." autocomplete="new-password">
+        <label for="gdClientSecret">Google OAuth Client Secret (<code>client_secret</code>) <span class="gd-cred-opt">${isEdit && hasSavedSecret ? 'leave blank to keep existing' : 'optional'}</span>:</label>
+        <input type="password" class="text-input" id="gdClientSecret" placeholder="${isEdit && hasSavedSecret ? 'Leave blank to keep existing secret' : 'GOCSPX-...'}" autocomplete="new-password">
         <label class="ffs-cs-chk" style="margin-top:4px"><input type="checkbox" id="gdShowSecret"> Show client secret</label>
       </div>
       <div class="field-row">
@@ -107,21 +111,30 @@ export function openGoogleDriveAddDialog({ accounts = [], defaultName = '' } = {
           <option value="drive.metadata.readonly">drive.metadata.readonly — Metadata read-only</option>
         </select>
       </div>
-      <details class="gd-cred-adv">
+      <details class="gd-cred-adv" ${isEdit && (existingCfg.root_folder_id || existingCfg.service_account_file) ? 'open' : ''}>
         <summary>Advanced options (optional)</summary>
         <div class="field-row" style="margin-top:8px">
           <label for="gdRootFolderId">Root folder ID (<code>root_folder_id</code>):</label>
-          <input type="text" class="text-input" id="gdRootFolderId" placeholder="Optional Google Drive folder ID" autocomplete="off">
+          <input type="text" class="text-input" id="gdRootFolderId" value="${escapeHtml(isEdit ? (existingCfg.root_folder_id || '') : '')}" placeholder="Optional Google Drive folder ID" autocomplete="off">
         </div>
         <div class="field-row" style="margin-bottom:0">
           <label for="gdServiceAcct">Service account JSON path (<code>service_account_file</code>):</label>
-          <input type="text" class="text-input" id="gdServiceAcct" placeholder="Leave blank for browser OAuth login" autocomplete="off">
+          <input type="text" class="text-input" id="gdServiceAcct" value="${escapeHtml(isEdit ? (existingCfg.service_account_file || '') : '')}" placeholder="Leave blank for browser OAuth login" autocomplete="off">
         </div>
       </details>
       <p class="gd-cred-hint">
-        Leave <code>client_id</code> and <code>client_secret</code> blank to use <code>rclone</code>'s built-in shared credentials, or enter your own Google Cloud OAuth credentials for faster and more reliable access.
+        ${isEdit
+          ? 'Updates this <code>rclone</code> remote without disconnecting it. After changing OAuth credentials or scope, run <strong>Reconnect</strong> to refresh the token.'
+          : 'Leave <code>client_id</code> and <code>client_secret</code> blank to use <code>rclone</code>\'s built-in shared credentials, or enter your own Google Cloud OAuth credentials for faster and more reliable access.'}
       </p>
     `;
+
+    if (isEdit && existingCfg.scope) {
+      const scopeSel = node.querySelector('#gdScope');
+      if (Array.from(scopeSel.options).some((o) => o.value === existingCfg.scope)) {
+        scopeSel.value = existingCfg.scope;
+      }
+    }
 
     const secretInput = node.querySelector('#gdClientSecret');
     node.querySelector('#gdShowSecret').addEventListener('change', (e) => {
@@ -130,7 +143,7 @@ export function openGoogleDriveAddDialog({ accounts = [], defaultName = '' } = {
 
     const nameInput = node.querySelector('#gdName');
     const submit = (h) => {
-      const name = sanitizeRemoteName(nameInput.value.trim(), '');
+      const name = isEdit ? existing.name : sanitizeRemoteName(nameInput.value.trim(), '');
       if (!name) {
         toast('Please enter a valid account name.', 'warn');
         nameInput.focus();
@@ -138,7 +151,8 @@ export function openGoogleDriveAddDialog({ accounts = [], defaultName = '' } = {
       }
       const clientId = node.querySelector('#gdClientId').value.trim();
       const clientSecret = secretInput.value.trim();
-      if ((clientId && !clientSecret) || (!clientId && clientSecret)) {
+      const secretAvailable = Boolean(clientSecret) || (isEdit && hasSavedSecret);
+      if ((clientId && !secretAvailable) || (!clientId && clientSecret)) {
         toast('Enter both client_id and client_secret, or leave both blank.', 'warn');
         (clientId ? secretInput : node.querySelector('#gdClientId')).focus();
         return;
@@ -148,22 +162,31 @@ export function openGoogleDriveAddDialog({ accounts = [], defaultName = '' } = {
       const serviceAccountFile = node.querySelector('#gdServiceAcct').value.trim();
 
       const params = {};
-      if (clientId) params.client_id = clientId;
-      if (clientSecret) params.client_secret = clientSecret;
-      if (scope) params.scope = scope;
-      if (rootFolderId) params.root_folder_id = rootFolderId;
-      if (serviceAccountFile) params.service_account_file = serviceAccountFile;
+      if (isEdit) {
+        // Send explicit empty string for cleared non-secret fields; omit blank secret to preserve existing
+        params.client_id = clientId;
+        if (clientSecret) params.client_secret = clientSecret;
+        params.scope = scope;
+        params.root_folder_id = rootFolderId;
+        params.service_account_file = serviceAccountFile;
+      } else {
+        if (clientId) params.client_id = clientId;
+        if (clientSecret) params.client_secret = clientSecret;
+        if (scope) params.scope = scope;
+        if (rootFolderId) params.root_folder_id = rootFolderId;
+        if (serviceAccountFile) params.service_account_file = serviceAccountFile;
+      }
 
-      finish({ name, type: 'drive', params, allowOAuth: !serviceAccountFile }, h);
+      finish({ mode: isEdit ? 'edit' : 'create', name, type: 'drive', params, allowOAuth: !isEdit && !serviceAccountFile }, h);
     };
 
     const modal = openModal({
-      title: 'Add Google Drive Connection',
+      title: isEdit ? 'Edit Google Drive Connection' : 'Add Google Drive Connection',
       icon: 'google_drive.png',
       rclone: true,
       bodyNode: node,
       buttons: [
-        { label: 'Connect / Authorize', className: 'btn-primary', onClick: submit },
+        { label: isEdit ? 'Save Changes' : 'Connect / Authorize', className: 'btn-primary', onClick: submit },
         { label: 'Cancel', onClick: (h) => finish(null, h) },
       ],
       onClose: () => {
@@ -176,7 +199,11 @@ export function openGoogleDriveAddDialog({ accounts = [], defaultName = '' } = {
     nameInput.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') submit(modal);
     });
-    setTimeout(() => { nameInput.focus(); nameInput.select(); }, 20);
+    setTimeout(() => {
+      const focusEl = isEdit ? node.querySelector('#gdClientId') : nameInput;
+      focusEl.focus();
+      focusEl.select();
+    }, 20);
   });
 }
 
@@ -559,10 +586,16 @@ export async function openCloudSetupDialog({
             <div class="ffs-cs-more-box">
               <label class="ffs-cs-col-head"><span>Configured remotes:</span></label>
               <div class="ffs-cs-listbox" id="csMoreList"></div>
-              <div class="ffs-cs-btn-pair">
+              <div class="ffs-cs-btn-pair ext-more-btn-row">
                 <button type="button" class="btn btn-rclone" id="csMoreAdd">
                   <img src="${iconUrl('user_add.png')}" alt="">
                   <span>Add connection</span>
+                </button>
+                <button type="button" class="btn" id="csMoreEdit" disabled>
+                  <span>Edit</span>
+                </button>
+                <button type="button" class="btn" id="csMoreReconnect" disabled>
+                  <span>Reconnect</span>
                 </button>
                 <button type="button" class="btn" id="csMoreRemove" disabled>
                   <img src="${iconUrl('user_remove.png')}" alt="">
@@ -654,6 +687,8 @@ export async function openCloudSetupDialog({
 
     const moreListEl = node.querySelector('#csMoreList');
     const moreAddBtn = node.querySelector('#csMoreAdd');
+    const moreEditBtn = node.querySelector('#csMoreEdit');
+    const moreReconnectBtn = node.querySelector('#csMoreReconnect');
     const moreRemoveBtn = node.querySelector('#csMoreRemove');
     const moreSearchInput = node.querySelector('#csMoreSearch');
     const moreProviderSel = node.querySelector('#csMoreProvider');
@@ -699,12 +734,30 @@ export async function openCloudSetupDialog({
       gdriveUsersEl.innerHTML = '';
       for (const acc of gAccounts) {
         const div = document.createElement('div');
-        div.className = `ffs-cs-list-item${acc.name === selectedGdriveName ? ' selected' : ''}`;
-        div.textContent = acc.user ? `${acc.name} (${acc.user})` : acc.name;
+        div.className = `ffs-cs-list-item ext-acc-row${acc.name === selectedGdriveName ? ' selected' : ''}`;
+        const label = acc.user ? `${acc.name} (${acc.user})` : acc.name;
+        div.innerHTML = `<span class="ext-acc-lbl">${escapeHtml(label)}</span><button type="button" class="ext-row-menu-btn" title="Edit / Reconnect" aria-label="Manage ${escapeHtml(acc.name)}">&#8942;</button>`;
         div.addEventListener('click', () => {
           selectedGdriveName = acc.name;
           renderGdriveLists();
         });
+        // [MFS-EXT:START gdrive-row-actions] Right-click / dblclick / compact ⋮ popup for Edit & Reconnect (keeps native button bar pure)
+        const openRowMenu = (anchorOrEvt) => {
+          selectedGdriveName = acc.name;
+          openContextMenu(anchorOrEvt, [
+            { label: 'Edit credentials...', icon: 'settings.png', onClick: () => editGoogleDrive(acc) },
+            { label: 'Reconnect / Re-authorize', icon: 'google_drive.png', onClick: () => reconnectRemote(acc) },
+            { separator: true },
+            { label: 'Disconnect', icon: 'user_remove.png', onClick: () => disconnectRemote(acc.name) },
+          ]);
+        };
+        div.addEventListener('contextmenu', (e) => { e.preventDefault(); openRowMenu(e); });
+        div.addEventListener('dblclick', () => editGoogleDrive(acc));
+        div.querySelector('.ext-row-menu-btn').addEventListener('click', (e) => {
+          e.stopPropagation();
+          openRowMenu(e.currentTarget);
+        });
+        // [MFS-EXT:END gdrive-row-actions]
         gdriveUsersEl.appendChild(div);
       }
       gdriveRemoveBtn.disabled = !selectedGdriveName;
@@ -748,6 +801,8 @@ export async function openCloudSetupDialog({
       const extraAccounts = accounts.filter((a) => a.type === 'drive' || (a.type !== 'sftp' && a.type !== 'ftp'));
       if (!extraAccounts.length) {
         moreListEl.innerHTML = `<div class="ffs-cs-list-empty">No cloud remotes yet</div>`;
+        moreEditBtn.disabled = true;
+        moreReconnectBtn.disabled = true;
         moreRemoveBtn.disabled = true;
         return;
       }
@@ -763,8 +818,25 @@ export async function openCloudSetupDialog({
           selectedMoreName = acc.name;
           renderMoreAccounts();
         });
+        div.addEventListener('dblclick', () => {
+          selectedMoreName = acc.name;
+          openMoreAddForm(acc);
+        });
+        div.addEventListener('contextmenu', (e) => {
+          e.preventDefault();
+          selectedMoreName = acc.name;
+          renderMoreAccounts();
+          openContextMenu(e, [
+            { label: 'Edit...', icon: 'settings.png', onClick: () => openMoreAddForm(acc) },
+            { label: 'Reconnect / Re-authorize', icon: acc.type === 'drive' ? 'google_drive.png' : 'cloud_small.png', onClick: () => reconnectRemote(acc) },
+            { separator: true },
+            { label: 'Disconnect', icon: 'user_remove.png', onClick: () => disconnectRemote(acc.name) },
+          ]);
+        });
         moreListEl.appendChild(div);
       }
+      moreEditBtn.disabled = !selectedMoreName;
+      moreReconnectBtn.disabled = !selectedMoreName;
       moreRemoveBtn.disabled = !selectedMoreName;
     };
 
@@ -873,7 +945,7 @@ export async function openCloudSetupDialog({
       return remoteName;
     };
 
-    // [MFS-EXT:START more-clouds-handlers] Google Drive + multi-cloud rclone connect handlers — DO NOT DELETE/OVERWRITE during FreeFileSync upgrade
+    // [MFS-EXT:START more-clouds-handlers] Google Drive + multi-cloud rclone connect/edit/reconnect handlers — DO NOT DELETE/OVERWRITE during FreeFileSync upgrade
     const connectGoogleDrive = async () => {
       const cfg = await openGoogleDriveAddDialog({ accounts });
       if (!cfg) return;
@@ -891,8 +963,57 @@ export async function openCloudSetupDialog({
       }
     };
 
-    const openMoreAddForm = () => {
-      const type = moreProviderSel.value || selectedMoreProvider;
+    const editGoogleDrive = async (acc) => {
+      if (!acc?.name) return;
+      const cfg = await openGoogleDriveAddDialog({ accounts, existing: acc });
+      if (!cfg) return;
+      try {
+        await api.put(`/api/cloud/accounts/${encodeURIComponent(acc.name)}`, { params: cfg.params });
+        await refreshAccounts();
+        toast(`Updated Google Drive account "${acc.name}:".`, 'ok');
+      } catch (err) {
+        toast(err.message, 'err', 5000);
+      }
+    };
+
+    const reconnectRemote = async (acc) => {
+      if (!acc?.name) return;
+      const oauthPopup = openOAuthWaitModal(acc.name, {
+        icon: acc.type === 'drive' ? 'google_drive.png' : 'cloud_small.png',
+      });
+      try {
+        await api.post(`/api/cloud/accounts/${encodeURIComponent(acc.name)}/reconnect`);
+        await refreshAccounts();
+        toast(`Reconnected "${acc.name}:".`, 'rc');
+      } catch (err) {
+        toast(err.message, 'err', 5000);
+      } finally {
+        oauthPopup.close();
+      }
+    };
+
+    const disconnectRemote = async (remoteName) => {
+      if (!remoteName) return;
+      const ok = await confirmDialog({
+        title: 'Confirm',
+        message: `Do you really want to disconnect from user account "${remoteName}"?`,
+        okLabel: 'Disconnect',
+        danger: true,
+      });
+      if (!ok) return;
+      try {
+        await api.del(`/api/cloud/accounts/${encodeURIComponent(remoteName)}`);
+        if (selectedGdriveName === remoteName) selectedGdriveName = '';
+        if (selectedMoreName === remoteName) selectedMoreName = '';
+        await refreshAccounts();
+      } catch (err) {
+        toast(err.message, 'err');
+      }
+    };
+
+    const openMoreAddForm = (existing = null) => {
+      const isEdit = Boolean(existing?.name);
+      const type = isEdit ? existing.type : (moreProviderSel.value || selectedMoreProvider);
       if (!type) {
         toast('Select a provider first.', 'warn');
         return;
@@ -900,11 +1021,13 @@ export async function openCloudSetupDialog({
       if (type === 'drive') {
         moreFormEl.hidden = true;
         addingMore = false;
-        connectGoogleDrive();
+        if (isEdit) editGoogleDrive(existing);
+        else connectGoogleDrive();
         return;
       }
       const pDef = providers.find((p) => p.name === type);
       const isOAuth = Boolean(pDef?.hasOAuth);
+      const existingCfg = existing?.config || {};
       addingMore = true;
 
       const allOpts = pDef?.options || [];
@@ -914,21 +1037,34 @@ export async function openCloudSetupDialog({
 
       moreFormEl.innerHTML = `
         <div class="field-row" style="grid-column:1/-1;margin:0">
-          <label>Remote name (${escapeHtml(pDef?.description || type)}):</label>
-          <input type="text" class="text-input" id="mfName" value="${escapeHtml(suggestRemoteName(`my_${type.replace(/\s+/g, '_')}`, accounts))}">
+          <label>${isEdit ? 'Edit remote' : 'Remote name'} (${escapeHtml(pDef?.description || type)}):</label>
+          <input type="text" class="text-input" id="mfName" value="${escapeHtml(isEdit ? existing.name : suggestRemoteName(`my_${type.replace(/\s+/g, '_')}`, accounts))}" ${isEdit ? 'disabled' : ''}>
         </div>
-        ${credOpts.map((o) => `
+        ${credOpts.map((o) => {
+          const isSecret = Boolean(o.isPassword || /secret|pass|token/i.test(o.name));
+          const hasSaved = isEdit && isSecret && Boolean(existingCfg[o.name]);
+          const initVal = !isEdit || isSecret ? '' : (existingCfg[o.name] ?? '');
+          const ph = hasSaved ? 'Leave blank to keep existing' : String(o.defaultVal || '');
+          return `
           <div class="field-row" style="margin:0">
-            <label>${escapeHtml(o.name)}${o.required ? ' *' : isOAuth ? ' <span class="gd-cred-opt">optional</span>' : ''}</label>
-            <input type="${o.isPassword || /secret/i.test(o.name) ? 'password' : 'text'}" class="text-input" data-opt="${escapeHtml(o.name)}" placeholder="${escapeHtml(String(o.defaultVal || ''))}" autocomplete="off">
-          </div>
-        `).join('')}
+            <label>${escapeHtml(o.name)}${o.required && !hasSaved ? ' *' : isOAuth ? ' <span class="gd-cred-opt">optional</span>' : ''}</label>
+            <input type="${isSecret ? 'password' : 'text'}" class="text-input" data-opt="${escapeHtml(o.name)}" data-secret="${isSecret ? '1' : '0'}" value="${escapeHtml(String(initVal))}" placeholder="${escapeHtml(ph)}" autocomplete="${isSecret ? 'new-password' : 'off'}">
+            ${isSecret ? `<label class="ffs-cs-chk mf-show-secret-lbl"><input type="checkbox" class="mf-show-secret"> Show secret</label>` : ''}
+          </div>`;
+        }).join('')}
         <div style="grid-column:1/-1;display:flex;justify-content:flex-end;gap:6px">
           <button type="button" class="btn" id="mfCancel">Cancel</button>
-          <button type="button" class="btn btn-rclone" id="mfSubmit">${isOAuth ? 'Authorize' : 'Create'}</button>
+          <button type="button" class="btn btn-rclone" id="mfSubmit">${isEdit ? 'Save Changes' : (isOAuth ? 'Authorize' : 'Create')}</button>
         </div>
       `;
       moreFormEl.hidden = false;
+
+      moreFormEl.querySelectorAll('.mf-show-secret').forEach((chk) => {
+        chk.addEventListener('change', () => {
+          const inp = chk.closest('.field-row')?.querySelector('input[data-opt]');
+          if (inp) inp.type = chk.checked ? 'text' : 'password';
+        });
+      });
 
       moreFormEl.querySelector('#mfCancel').addEventListener('click', () => {
         addingMore = false;
@@ -936,21 +1072,35 @@ export async function openCloudSetupDialog({
       });
 
       moreFormEl.querySelector('#mfSubmit').addEventListener('click', async () => {
-        const name = sanitizeRemoteName(moreFormEl.querySelector('#mfName').value.trim());
+        const name = isEdit ? existing.name : sanitizeRemoteName(moreFormEl.querySelector('#mfName').value.trim());
         if (!name) return;
         const params = {};
         moreFormEl.querySelectorAll('[data-opt]').forEach((el) => {
-          if (el.value !== '') params[el.dataset.opt] = el.value;
+          const isSecret = el.dataset.secret === '1';
+          if (isEdit) {
+            if (isSecret) {
+              if (el.value !== '') params[el.dataset.opt] = el.value;
+            } else {
+              params[el.dataset.opt] = el.value;
+            }
+          } else if (el.value !== '') {
+            params[el.dataset.opt] = el.value;
+          }
         });
         let oauthPopup = null;
         try {
-          if (isOAuth) oauthPopup = openOAuthWaitModal(name, { icon: 'cloud_small.png' });
-          const created = await api.post('/api/cloud/accounts', { name, type, params, allowOAuth: isOAuth });
-          selectedMoreName = created.name;
+          if (isEdit) {
+            await api.put(`/api/cloud/accounts/${encodeURIComponent(name)}`, { params });
+            toast(`Updated "${name}:".`, 'rc');
+          } else {
+            if (isOAuth) oauthPopup = openOAuthWaitModal(name, { icon: 'cloud_small.png' });
+            const created = await api.post('/api/cloud/accounts', { name, type, params, allowOAuth: isOAuth });
+            selectedMoreName = created.name;
+            toast(`Connected "${created.name}:".`, 'rc');
+          }
           moreFormEl.hidden = true;
           addingMore = false;
           await refreshAccounts();
-          toast(`Connected "${created.name}:".`, 'rc');
         } catch (err) {
           toast(err.message, 'err', 5000);
         } finally {
@@ -976,48 +1126,21 @@ export async function openCloudSetupDialog({
     });
 
     gdriveAddBtn.addEventListener('click', connectGoogleDrive);
-
-    gdriveRemoveBtn.addEventListener('click', async () => {
-      if (!selectedGdriveName) return;
-      const ok = await confirmDialog({
-        title: 'Confirm',
-        message: `Do you really want to disconnect from user account "${selectedGdriveName}"?`,
-        okLabel: 'Disconnect',
-        danger: true,
-      });
-      if (!ok) return;
-      try {
-        await api.del(`/api/cloud/accounts/${encodeURIComponent(selectedGdriveName)}`);
-        if (selectedMoreName === selectedGdriveName) selectedMoreName = '';
-        selectedGdriveName = '';
-        await refreshAccounts();
-      } catch (err) {
-        toast(err.message, 'err');
-      }
-    });
+    gdriveRemoveBtn.addEventListener('click', () => disconnectRemote(selectedGdriveName));
 
     moreSearchInput.addEventListener('input', renderMoreProviders);
     moreProviderSel.addEventListener('change', () => { selectedMoreProvider = moreProviderSel.value; });
-    moreProviderSel.addEventListener('dblclick', openMoreAddForm);
-    moreAddBtn.addEventListener('click', openMoreAddForm);
-    moreRemoveBtn.addEventListener('click', async () => {
-      if (!selectedMoreName) return;
-      const ok = await confirmDialog({
-        title: 'Confirm',
-        message: `Disconnect remote "${selectedMoreName}:"?`,
-        okLabel: 'Disconnect',
-        danger: true,
-      });
-      if (!ok) return;
-      try {
-        await api.del(`/api/cloud/accounts/${encodeURIComponent(selectedMoreName)}`);
-        if (selectedGdriveName === selectedMoreName) selectedGdriveName = '';
-        selectedMoreName = '';
-        await refreshAccounts();
-      } catch (err) {
-        toast(err.message, 'err');
-      }
+    moreProviderSel.addEventListener('dblclick', () => openMoreAddForm(null));
+    moreAddBtn.addEventListener('click', () => openMoreAddForm(null));
+    moreEditBtn.addEventListener('click', () => {
+      const acc = accounts.find((a) => a.name === selectedMoreName);
+      if (acc) openMoreAddForm(acc);
     });
+    moreReconnectBtn.addEventListener('click', () => {
+      const acc = accounts.find((a) => a.name === selectedMoreName);
+      if (acc) reconnectRemote(acc);
+    });
+    moreRemoveBtn.addEventListener('click', () => disconnectRemote(selectedMoreName));
 
     browseBtn.addEventListener('click', async () => {
       let remoteName = '';

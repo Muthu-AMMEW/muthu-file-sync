@@ -132,6 +132,45 @@ html[data-theme="dark"] {
   color: var(--fg-muted);
 }
 
+/* Compact account row Edit / Reconnect trigger (keeps native Google Drive button bar pure) */
+.ext-acc-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.ext-acc-lbl {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+}
+.ext-row-menu-btn {
+  flex: 0 0 auto;
+  width: 22px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--rc-accent);
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+.ext-row-menu-btn:hover,
+.ext-row-menu-btn:focus-visible {
+  background: var(--rc-bg-hover);
+  border-color: var(--rc-bd);
+}
+.ext-more-btn-row {
+  flex-wrap: wrap;
+}
+.mf-show-secret-lbl {
+  margin-top: 3px;
+  font-size: 11px;
+}
+
 @media (max-width: 720px) {
   .ext-form-grid {
     grid-template-columns: 1fr;

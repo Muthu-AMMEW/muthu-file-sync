@@ -21,7 +21,65 @@ const authState = {
   finishedAt: null,
 };
 
-function startAuthTracking(action, remoteName, type = '') {
+const SECRET_KEY_RE = /pass|secret|token|key_file_data/i;
+let activeAuthSecrets = [];
+
+/**
+ * Redact sensitive values (client_secret, access_token, refresh_token, id_token,
+ * token, pass/password, secret_access_key, key_file_data) from rclone log lines
+ * and error strings while preserving OAuth authorization URLs (e.g. ?state=...).
+ */
+export function redactSecrets(input, extraSecrets = []) {
+  let out = String(input ?? '');
+  if (!out) return out;
+
+  // 1. Replace any exact known secret values submitted by the caller
+  const literals = Array.from(
+    new Set(
+      [...extraSecrets, ...activeAuthSecrets]
+        .map((s) => String(s ?? '').trim())
+        .filter((s) => s.length >= 3 && s !== '********')
+    )
+  ).sort((a, b) => b.length - a.length);
+  for (const secret of literals) {
+    out = out.split(secret).join('********');
+  }
+
+  // 2. Redact JSON-formatted secrets (skip token_type / token_url / token_uri / token_expiry)
+  out = out.replace(
+    /("(?:client_secret|access_token|refresh_token|id_token|secret_access_key|key_file_data|pass(?:word)?|token)"\s*:\s*")([^"]*)(")/gi,
+    (m, pre, val, post) => (!val || val === '********' ? m : `${pre}********${post}`)
+  );
+
+  // 3. Redact CLI / INI / query key=value or key: value forms
+  out = out.replace(
+    /(\b(?:client_secret|access_token|refresh_token|id_token|secret_access_key|key_file_data|pass(?:word)?|token)(?!_type|_url|_uri|_expiry)\b\s*[:=]\s*)("[^"]*"|'[^']*'|[^\s&,;}\]]+)/gi,
+    (m, pre, rawVal) => {
+      if (!rawVal || rawVal === '********' || rawVal === '""' || rawVal === "''") return m;
+      if ((rawVal.startsWith('"') && rawVal.endsWith('"')) || (rawVal.startsWith("'") && rawVal.endsWith("'"))) {
+        const q = rawVal[0];
+        return rawVal.slice(1, -1) === '********' ? m : `${pre}${q}********${q}`;
+      }
+      return `${pre}********`;
+    }
+  );
+
+  return out;
+}
+
+function collectParamSecrets(params) {
+  if (!params || typeof params !== 'object') return [];
+  const out = [];
+  for (const [k, v] of Object.entries(params)) {
+    if (SECRET_KEY_RE.test(k) && v !== undefined && v !== null && String(v).trim()) {
+      out.push(String(v));
+    }
+  }
+  return out;
+}
+
+function startAuthTracking(action, remoteName, type = '', secrets = []) {
+  activeAuthSecrets = Array.isArray(secrets) ? secrets : [];
   authState.running = true;
   authState.action = action;
   authState.remoteName = remoteName;
@@ -34,13 +92,9 @@ function startAuthTracking(action, remoteName, type = '') {
   authState.finishedAt = null;
 }
 
-function recordAuthLine(line) {
+export function recordAuthLine(line) {
   const clean = String(line ?? '').trim();
   if (!clean) return;
-  authState.logs.push({ time: new Date().toISOString(), text: clean });
-  if (authState.logs.length > MAX_AUTH_LOGS) {
-    authState.logs.shift();
-  }
   const localMatch = clean.match(/http:\/\/127\.0\.0\.1:\d+\/auth\S*/i);
   const httpsMatch = !localMatch ? clean.match(/https:\/\/\S+/i) : null;
   const rawUrl = localMatch?.[0] || httpsMatch?.[0] || '';
@@ -51,13 +105,18 @@ function recordAuthLine(line) {
       authState.authUrl = cleanedUrl;
     }
   }
+  authState.logs.push({ time: new Date().toISOString(), text: redactSecrets(clean) });
+  if (authState.logs.length > MAX_AUTH_LOGS) {
+    authState.logs.shift();
+  }
 }
 
 function finishAuthTracking(error = null) {
   authState.running = false;
   authState.done = !error;
-  authState.error = error ? String(error.message || error) : null;
+  authState.error = error ? redactSecrets(error.message || error) : null;
   authState.finishedAt = new Date().toISOString();
+  activeAuthSecrets = [];
 }
 
 export function getAuthStatus() {
@@ -181,7 +240,8 @@ export async function createCloudAccount({ name, type, params = {}, allowOAuth =
     args.push('--non-interactive');
   }
 
-  startAuthTracking('create', cleanName, type);
+  const paramSecrets = collectParamSecrets(params);
+  startAuthTracking('create', cleanName, type, paramSecrets);
   let res;
   try {
     res = await rcloneRun(args, {
@@ -191,12 +251,13 @@ export async function createCloudAccount({ name, type, params = {}, allowOAuth =
       onStderrLine: recordAuthLine,
     });
   } catch (err) {
-    finishAuthTracking(err);
-    throw err;
+    const safeErr = new Error(redactSecrets(err.message || err, paramSecrets));
+    finishAuthTracking(safeErr);
+    throw safeErr;
   }
 
   if (res.code !== 0) {
-    const msg = res.stderr.trim() || res.stdout.trim() || `Failed to create remote "${cleanName}"`;
+    const msg = redactSecrets(res.stderr.trim() || res.stdout.trim() || `Failed to create remote "${cleanName}"`, paramSecrets);
     finishAuthTracking(new Error(msg));
     throw new Error(msg);
   }
@@ -208,7 +269,7 @@ export async function createCloudAccount({ name, type, params = {}, allowOAuth =
     spec: `${cleanName}:`,
     type,
     authUrl: authState.authUrl,
-    output: res.stdout.trim(),
+    output: redactSecrets(res.stdout.trim(), paramSecrets),
   };
 }
 
@@ -225,11 +286,12 @@ export async function updateCloudAccount({ name, params = {} }) {
     args.push(String(k), String(v));
   }
 
+  const paramSecrets = collectParamSecrets(params);
   const res = await rcloneRun(args, { track: false, timeoutMs: 120000 });
   if (res.code !== 0) {
-    throw new Error(res.stderr.trim() || `Failed to update remote "${cleanName}"`);
+    throw new Error(redactSecrets(res.stderr.trim() || res.stdout.trim() || `Failed to update remote "${cleanName}"`, paramSecrets));
   }
-  return { ok: true, name: cleanName, spec: `${cleanName}:`, output: res.stdout.trim() };
+  return { ok: true, name: cleanName, spec: `${cleanName}:`, output: redactSecrets(res.stdout.trim(), paramSecrets) };
 }
 
 /**
@@ -240,7 +302,7 @@ export async function deleteCloudAccount(name) {
   if (!cleanName) throw new Error('Remote name is required.');
   const res = await rcloneRun(['config', 'delete', cleanName], { track: false, timeoutMs: 15000 });
   if (res.code !== 0) {
-    throw new Error(res.stderr.trim() || `Failed to delete remote "${cleanName}"`);
+    throw new Error(redactSecrets(res.stderr.trim() || `Failed to delete remote "${cleanName}"`));
   }
   return { ok: true, name: cleanName };
 }
@@ -261,16 +323,17 @@ export async function reconnectCloudAccount(name) {
       onStderrLine: recordAuthLine,
     });
   } catch (err) {
-    finishAuthTracking(err);
-    throw err;
+    const safeErr = new Error(redactSecrets(err.message || err));
+    finishAuthTracking(safeErr);
+    throw safeErr;
   }
   if (res.code !== 0) {
-    const msg = res.stderr.trim() || `Failed to reconnect remote "${cleanName}"`;
+    const msg = redactSecrets(res.stderr.trim() || res.stdout.trim() || `Failed to reconnect remote "${cleanName}"`);
     finishAuthTracking(new Error(msg));
     throw new Error(msg);
   }
   finishAuthTracking(null);
-  return { ok: true, name: cleanName, authUrl: authState.authUrl, output: res.stdout.trim() };
+  return { ok: true, name: cleanName, authUrl: authState.authUrl, output: redactSecrets(res.stdout.trim()) };
 }
 
 /**

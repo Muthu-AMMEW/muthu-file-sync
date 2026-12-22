@@ -472,7 +472,24 @@ async function handleApi(req, res, urlObj) {
         return sendJson(res, 200, { ok: true, profile: readProfile(id) });
       }
       if (method === 'DELETE') {
-        return sendJson(res, 200, { ok: true, deleted: deleteProfile(id) });
+        const deleted = deleteProfile(id);
+        let lastSelectedFile;
+        if (deleted) {
+          const cfg = readGlobalConfig();
+          const curLast = cfg.mainDlg?.config?.lastSelectedFile || '';
+          const normId = id.toLowerCase().endsWith('.json') ? path.basename(id) : `${id}.json`;
+          if (curLast && (curLast === id || curLast.toLowerCase() === normId.toLowerCase())) {
+            cfg.mainDlg.config.lastSelectedFile = '';
+          }
+          if (Array.isArray(cfg.mainDlg?.config?.lastUsedFiles)) {
+            cfg.mainDlg.config.lastUsedFiles = cfg.mainDlg.config.lastUsedFiles.filter(
+              (x) => x !== id && String(x || '').toLowerCase() !== normId.toLowerCase()
+            );
+          }
+          writeGlobalConfig(cfg);
+          lastSelectedFile = cfg.mainDlg.config.lastSelectedFile;
+        }
+        return sendJson(res, 200, { ok: true, deleted, lastSelectedFile });
       }
     }
 
@@ -504,8 +521,12 @@ async function handleApi(req, res, urlObj) {
       const body = await readJsonBody(req);
       const globalCfg = readGlobalConfig();
       const mainCfg = sanitizeMainConfig(body.mainCfg || globalCfg.activeConfig);
-      if (body.persist !== false) {
-        globalCfg.activeConfig = mainCfg;
+      const persistFull = body.persist === true && body.persistHistoryOnly !== true;
+      const persistHistory = persistFull || body.persistHistoryOnly === true;
+      if (persistHistory) {
+        if (persistFull) {
+          globalCfg.activeConfig = mainCfg;
+        }
         if (mainCfg.firstPair.folderPathPhraseLeft) {
           globalCfg.mainDlg.folderHistoryLeft = pushHistory(
             globalCfg.mainDlg.folderHistoryLeft,
@@ -528,6 +549,12 @@ async function handleApi(req, res, urlObj) {
         ok: true,
         comparison,
         soundHint: globalCfg.soundFileCompareFinished || '',
+        ...(persistHistory
+          ? {
+              folderHistoryLeft: globalCfg.mainDlg.folderHistoryLeft,
+              folderHistoryRight: globalCfg.mainDlg.folderHistoryRight,
+            }
+          : {}),
       });
     }
 

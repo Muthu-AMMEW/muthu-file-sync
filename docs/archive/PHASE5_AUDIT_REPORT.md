@@ -1,7 +1,7 @@
 # Phase 5 Audit Report — MuthuFileSync (FreeFileSync 14.14 1:1 Port)
 
-> [!NOTE]
-> **Historical Phase 5 snapshot.** For current extension isolation rules, protected `[MFS-EXT]` markers, and future FreeFileSync upgrade safety checks, see `AGENTS.md` Section 8.
+> [!WARNING]
+> **ARCHIVED / SUPERSEDED historical snapshot (Phase 5).** Do NOT treat this file as current rules or defaults. Current engineering rules, upgrade safety markers, and defaults live in `AGENTS.md` and `README.md`.
 
 Completed strict source-verified **Compare View**, **Overview Tree**, **UI/UX parity**, and **repo-wide bug audit** against `reference/FreeFileSync_14.14_Source/FreeFileSync/Source/ui/` (`file_grid.cpp`, `tree_grid.h`, `tree_grid_attr.h`, `tree_grid.cpp`, `main_dlg.cpp`) with zero npm dependencies and strict `[MFS-EXT]` isolation intact.
 
