@@ -247,6 +247,7 @@ function openOAuthWaitModal(remoteName, { icon = 'google_drive.png', onCancel } 
         label: 'Cancel',
         onClick: (h) => {
           stop();
+          api.post('/api/cloud/auth-cancel').catch(() => {});
           h.close();
           if (typeof onCancel === 'function') onCancel();
         },
@@ -575,7 +576,7 @@ export async function openCloudSetupDialog({
 
             <div class="ffs-cs-pw-opts">
               <label class="ffs-cs-chk"><input type="checkbox" id="csShowPass"> Show password</label>
-              <label class="ffs-cs-chk"><input type="checkbox" id="csPromptPass"> Prompt during login</label>
+              <label class="ffs-cs-chk" title="Not supported by rclone backend (credentials are stored obscured in rclone.conf)"><input type="checkbox" id="csPromptPass" disabled> Prompt during login</label>
             </div>
           </div>
         </div>
@@ -649,12 +650,13 @@ export async function openCloudSetupDialog({
 
         <div class="ffs-cs-perf-lbl" id="csSftpChanLbl" hidden>SFTP channels per connection:</div>
         <div class="ffs-cs-perf-ctrl" id="csSftpChanCtrl" hidden>
-          <input type="number" class="ffs-cs-spin" id="csSftpChan" min="1" max="32" value="1">
+          <input type="number" class="ffs-cs-spin" id="csSftpChan" min="1" max="32" value="1" disabled title="Not supported by rclone SFTP backend (use Parallel file operations above)">
+          <span class="ffs-cs-perf-hint">(not used by rclone)</span>
         </div>
 
         <div class="ffs-cs-perf-lbl" id="csSftpZlibLbl" hidden></div>
         <div class="ffs-cs-perf-ctrl" id="csSftpZlibCtrl" hidden>
-          <label class="ffs-cs-chk"><input type="checkbox" id="csAllowZlib"> Enable compression <span class="ffs-cs-perf-hint">(zlib)</span></label>
+          <label class="ffs-cs-chk" title="Not supported by rclone SFTP backend"><input type="checkbox" id="csAllowZlib" disabled> Enable compression <span class="ffs-cs-perf-hint">(zlib — not used by rclone)</span></label>
         </div>
       </div>
     `;
@@ -695,6 +697,7 @@ export async function openCloudSetupDialog({
     const moreFormEl = node.querySelector('#csMoreForm');
 
     const serverPathInput = node.querySelector('#csServerPath');
+    const timeoutInput = node.querySelector('#csTimeout');
     const browseBtn = node.querySelector('#csBtnBrowse');
     const parallelInput = node.querySelector('#csParallelOps');
 
@@ -846,16 +849,22 @@ export async function openCloudSetupDialog({
         accounts.find((a) => a.type === type);
       if (!match) {
         serverPortInput.value = type === 'sftp' ? '22' : '21';
+        timeoutInput.value = '20';
         return;
       }
       const cfg = match.config || {};
       serverHostInput.value = cfg.host || '';
       serverPortInput.value = cfg.port || (type === 'sftp' ? '22' : '21');
       authUserInput.value = cfg.user || '';
-      if (type === 'sftp' && cfg.key_file) {
-        const r = node.querySelector('input[name="csSftpAuth"][value="keyfile"]');
+      if (cfg.idle_timeout) {
+        const m = String(cfg.idle_timeout).match(/^(\d+)s?$/i);
+        if (m) timeoutInput.value = m[1];
+      }
+      if (type === 'sftp') {
+        const modeVal = cfg.key_use_agent === 'true' ? 'agent' : (cfg.key_file ? 'keyfile' : 'password');
+        const r = node.querySelector(`input[name="csSftpAuth"][value="${modeVal}"]`);
         if (r) r.checked = true;
-        keyFileInput.value = cfg.key_file;
+        keyFileInput.value = cfg.key_file || '';
       }
       if (type === 'ftp') {
         const enc = cfg.explicit_tls === 'true' ? 'ssl' : 'none';
@@ -875,7 +884,7 @@ export async function openCloudSetupDialog({
       ftpEncryptEl.hidden = tabName !== 'ftp';
       sftpAuthEl.hidden = tabName !== 'sftp';
       paneMore.hidden = tabName !== 'more';
-      timeoutBox.hidden = tabName === 'more';
+      timeoutBox.hidden = tabName !== 'sftp' && tabName !== 'ftp';
 
       const isSftp = tabName === 'sftp';
       sftpChanLbl.hidden = !isSftp;
@@ -909,6 +918,7 @@ export async function openCloudSetupDialog({
       const port = serverPortInput.value.trim() || (activeTab === 'sftp' ? '22' : '21');
       const user = authUserInput.value.trim();
       const pass = authPassInput.value;
+      const idleSec = Math.max(1, Math.min(3600, parseInt(timeoutInput.value, 10) || 20));
       if (!host) {
         toast('Please enter a server name or IP address.', 'warn');
         return null;
@@ -917,22 +927,27 @@ export async function openCloudSetupDialog({
       const existing = accounts.find(
         (a) => a.type === activeTab && String(a.host || '').toLowerCase() === host.toLowerCase() && String(a.user || '') === user
       );
-      const remoteName = existing?.name || sanitizeRemoteName(`${activeTab}_${host}`, activeTab);
-      const params = { host, port };
+      const baseName = sanitizeRemoteName(`${activeTab}_${host}`, activeTab);
+      const remoteName = existing?.name || suggestRemoteName(baseName, accounts);
+      const params = { host, port, idle_timeout: `${idleSec}s` };
       if (user) params.user = user;
-      if (pass) params.pass = pass;
       if (activeTab === 'sftp') {
         const mode = node.querySelector('input[name="csSftpAuth"]:checked')?.value || 'password';
-        if (mode === 'keyfile' && keyFileInput.value.trim()) params.key_file = keyFileInput.value.trim();
+        params.key_use_agent = mode === 'agent' ? 'true' : 'false';
+        if (mode === 'keyfile') {
+          if (keyFileInput.value.trim()) params.key_file = keyFileInput.value.trim();
+          if (pass) params.key_file_pass = pass;
+        } else if (mode === 'password') {
+          if (pass) params.pass = pass;
+        }
       } else if (activeTab === 'ftp') {
+        if (pass) params.pass = pass;
         const enc = node.querySelector('input[name="csFtpEnc"]:checked')?.value || 'none';
-        if (enc === 'ssl') params.explicit_tls = 'true';
+        params.explicit_tls = enc === 'ssl' ? 'true' : 'false';
       }
 
       if (existing) {
-        if (pass || Object.keys(params).length > 2) {
-          await api.put(`/api/cloud/accounts/${encodeURIComponent(remoteName)}`, { params });
-        }
+        await api.put(`/api/cloud/accounts/${encodeURIComponent(remoteName)}`, { params });
       } else {
         await api.post('/api/cloud/accounts', {
           name: remoteName,

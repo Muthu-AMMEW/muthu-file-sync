@@ -59,6 +59,7 @@ import {
 } from './afs/rclone.mjs';
 import {
   browseCloudDir,
+  cancelAuth,
   createCloudAccount,
   deleteCloudAccount,
   getAuthStatus,
@@ -307,7 +308,9 @@ function renderPlaceholderIndex() {
 function serveStatic(req, res, pathname) {
   // In-memory Icons.zip serving
   if (pathname.startsWith('/resources/icons/')) {
-    const iconName = decodeURIComponent(pathname.slice('/resources/icons/'.length));
+    let iconName;
+    try { iconName = decodeURIComponent(pathname.slice('/resources/icons/'.length)); }
+    catch { res.writeHead(400); res.end('Bad request'); return true; }
     const hit = getIconBuffer(iconName) || getFallbackIconSvg(iconName);
     res.writeHead(200, {
       'Content-Type': hit.contentType,
@@ -320,7 +323,9 @@ function serveStatic(req, res, pathname) {
 
   // Notification .wav sounds serving
   if (pathname.startsWith('/resources/sounds/')) {
-    const soundName = decodeURIComponent(pathname.slice('/resources/sounds/'.length));
+    let soundName;
+    try { soundName = decodeURIComponent(pathname.slice('/resources/sounds/'.length)); }
+    catch { res.writeHead(400); res.end('Bad request'); return true; }
     const soundPath = getSoundPath(soundName);
     if (!soundPath) {
       res.writeHead(404);
@@ -355,7 +360,9 @@ function serveStatic(req, res, pathname) {
 
   // Static files inside src/ui/
   if (!fs.existsSync(UI_DIR)) return false;
-  const rel = decodeURIComponent(pathname).replace(/^\/+/, '');
+  let rel;
+  try { rel = decodeURIComponent(pathname).replace(/^\/+/, ''); }
+  catch { res.writeHead(400); res.end('Bad request'); return true; }
   const resolved = path.resolve(UI_DIR, rel);
   if (!resolved.startsWith(path.resolve(UI_DIR) + path.sep)) {
     res.writeHead(403);
@@ -458,7 +465,17 @@ async function handleApi(req, res, urlObj) {
 
     if (method === 'POST' && pathname === '/api/profiles') {
       const body = await readJsonBody(req);
-      const profile = writeProfile(body.name, body.mainCfg || readGlobalConfig().activeConfig, body);
+      let existingSyncMeta = {};
+      try {
+        const prev = readProfile(body.name);
+        existingSyncMeta = { lastSyncTime: prev.lastSyncTime || null, lastSyncResult: prev.lastSyncResult || null };
+      } catch {
+        // new profile
+      }
+      const profile = writeProfile(body.name, body.mainCfg || readGlobalConfig().activeConfig, {
+        ...existingSyncMeta,
+        ...body,
+      });
       const cfg = readGlobalConfig();
       cfg.mainDlg.config.lastSelectedFile = profile.id;
       cfg.mainDlg.config.lastUsedFiles = pushHistory(cfg.mainDlg.config.lastUsedFiles, profile.id, 100);
@@ -575,25 +592,35 @@ async function handleApi(req, res, urlObj) {
       const mainCfg = sanitizeMainConfig(body.mainCfg || globalCfg.activeConfig);
       const mode = body.mode || 'rows'; // 'rows' | 'rclone'
 
-      if (mode === 'rclone') {
-        const result = await runNativeRcloneSync({
-          mainCfg,
-          globalCfg,
-          resync: Boolean(body.resync),
-          dryRun: Boolean(body.dryRun),
-          jobName: body.jobName || 'MuthuFileSync',
-        });
-        return sendJson(res, 200, { ok: true, ...result });
-      }
+      const result = mode === 'rclone'
+        ? await runNativeRcloneSync({
+            mainCfg,
+            globalCfg,
+            resync: Boolean(body.resync),
+            dryRun: Boolean(body.dryRun),
+            jobName: body.jobName || 'MuthuFileSync',
+          })
+        : await syncFromComparisonRows({
+            mainCfg,
+            globalCfg,
+            rows: Array.isArray(body.rows) ? body.rows : (lastComparison?.rows || []),
+            jobName: body.jobName || 'MuthuFileSync',
+            ignoreSafetyLock: Boolean(body.ignoreSafetyLock),
+          });
 
-      const rows = Array.isArray(body.rows) ? body.rows : (lastComparison?.rows || []);
-      const result = await syncFromComparisonRows({
-        mainCfg,
-        globalCfg,
-        rows,
-        jobName: body.jobName || 'MuthuFileSync',
-        ignoreSafetyLock: Boolean(body.ignoreSafetyLock),
-      });
+      if (body.profileId && !body.dryRun) {
+        try {
+          const prev = readProfile(body.profileId);
+          writeProfile(prev.id.replace(/\.json$/i, ''), prev.mainCfg, {
+            ...prev,
+            name: prev.name,
+            lastSyncTime: new Date().toISOString(),
+            lastSyncResult: result.summary?.result || null,
+          });
+        } catch {
+          // non-fatal if profile was renamed/deleted during sync
+        }
+      }
       return sendJson(res, 200, { ok: true, ...result });
     }
 
@@ -609,6 +636,19 @@ async function handleApi(req, res, urlObj) {
         dryRun: Boolean(body.dryRun),
         jobName: body.jobName || 'First Sync / Resync Baseline',
       });
+      if (body.profileId && !body.dryRun) {
+        try {
+          const prev = readProfile(body.profileId);
+          writeProfile(prev.id.replace(/\.json$/i, ''), prev.mainCfg, {
+            ...prev,
+            name: prev.name,
+            lastSyncTime: new Date().toISOString(),
+            lastSyncResult: result.summary?.result || null,
+          });
+        } catch {
+          // non-fatal
+        }
+      }
       return sendJson(res, 200, { ok: true, ...result });
     }
     // [MFS-EXT:END api-rclone-resync]
@@ -758,6 +798,10 @@ async function handleApi(req, res, urlObj) {
 
     if (method === 'GET' && pathname === '/api/cloud/auth-status') {
       return sendJson(res, 200, { ok: true, auth: getAuthStatus() });
+    }
+
+    if (method === 'POST' && pathname === '/api/cloud/auth-cancel') {
+      return sendJson(res, 200, { ok: true, ...cancelAuth() });
     }
 
     if (method === 'POST' && pathname === '/api/cloud/mkdir') {

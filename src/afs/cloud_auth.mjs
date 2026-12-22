@@ -1,10 +1,12 @@
 // MuthuFileSync — Dynamic rclone cloud provider discovery & account setup
 // Supports Google Drive, SFTP, FTP, WebDAV, and ALL providers from `rclone config providers`.
 
-import { rcloneConfigPaths, rcloneListRemotes, rcloneLsJson, rcloneRun } from './rclone.mjs';
+import { killChildProcess, rcloneConfigPaths, rcloneListRemotes, rcloneLsJson, rcloneRun } from './rclone.mjs';
 import { safeJsonParse, sanitizeFileName } from '../base_tools.mjs';
 
 let cachedProviders = null;
+let activeAuthChild = null;
+let authCancelledByUser = false;
 
 // Live OAuth setup state polled by GET /api/cloud/auth-status
 const MAX_AUTH_LOGS = 120;
@@ -79,6 +81,7 @@ function collectParamSecrets(params) {
 }
 
 function startAuthTracking(action, remoteName, type = '', secrets = []) {
+  authCancelledByUser = false;
   activeAuthSecrets = Array.isArray(secrets) ? secrets : [];
   authState.running = true;
   authState.action = action;
@@ -112,11 +115,32 @@ export function recordAuthLine(line) {
 }
 
 function finishAuthTracking(error = null) {
+  activeAuthChild = null;
   authState.running = false;
   authState.done = !error;
   authState.error = error ? redactSecrets(error.message || error) : null;
   authState.finishedAt = new Date().toISOString();
   activeAuthSecrets = [];
+}
+
+/**
+ * Cancel any currently running OAuth config create / reconnect child process
+ * so the local callback server (127.0.0.1:53682) is released immediately.
+ */
+export function cancelAuth() {
+  if (!activeAuthChild) {
+    return { cancelled: false };
+  }
+  const child = activeAuthChild;
+  activeAuthChild = null;
+  authCancelledByUser = true;
+  killChildProcess(child);
+  authState.running = false;
+  authState.done = false;
+  authState.error = 'Authorization cancelled by user.';
+  authState.finishedAt = new Date().toISOString();
+  activeAuthSecrets = [];
+  return { cancelled: true };
 }
 
 export function getAuthStatus() {
@@ -247,6 +271,7 @@ export async function createCloudAccount({ name, type, params = {}, allowOAuth =
     res = await rcloneRun(args, {
       track: false,
       timeoutMs: allowOAuth ? 180000 : 30000,
+      onSpawn: (child) => { activeAuthChild = child; },
       onStdoutLine: recordAuthLine,
       onStderrLine: recordAuthLine,
     });
@@ -257,7 +282,9 @@ export async function createCloudAccount({ name, type, params = {}, allowOAuth =
   }
 
   if (res.code !== 0) {
-    const msg = redactSecrets(res.stderr.trim() || res.stdout.trim() || `Failed to create remote "${cleanName}"`, paramSecrets);
+    const msg = authCancelledByUser
+      ? 'Authorization cancelled by user.'
+      : redactSecrets(res.stderr.trim() || res.stdout.trim() || `Failed to create remote "${cleanName}"`, paramSecrets);
     finishAuthTracking(new Error(msg));
     throw new Error(msg);
   }
@@ -319,6 +346,7 @@ export async function reconnectCloudAccount(name) {
     res = await rcloneRun(['config', 'reconnect', `${cleanName}:`], {
       track: false,
       timeoutMs: 180000,
+      onSpawn: (child) => { activeAuthChild = child; },
       onStdoutLine: recordAuthLine,
       onStderrLine: recordAuthLine,
     });
@@ -328,7 +356,9 @@ export async function reconnectCloudAccount(name) {
     throw safeErr;
   }
   if (res.code !== 0) {
-    const msg = redactSecrets(res.stderr.trim() || res.stdout.trim() || `Failed to reconnect remote "${cleanName}"`);
+    const msg = authCancelledByUser
+      ? 'Authorization cancelled by user.'
+      : redactSecrets(res.stderr.trim() || res.stdout.trim() || `Failed to reconnect remote "${cleanName}"`);
     finishAuthTracking(new Error(msg));
     throw new Error(msg);
   }

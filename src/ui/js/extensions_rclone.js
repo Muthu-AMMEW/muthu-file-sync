@@ -25,9 +25,9 @@ export function openRcloneSettingsDialog(mainCfg, { onSave } = {}) {
       <div class="field-row">
         <label for="rcDelMode">Delete safety lock mode</label>
         <select id="rcDelMode" class="select-input">
-          <option value="count" ${cur.rcloneMaxDeleteMode === 'count' ? 'selected' : ''}>Max deleted file count</option>
-          <option value="percent" ${cur.rcloneMaxDeleteMode === 'percent' ? 'selected' : ''}>Max deleted percentage (%)</option>
-          <option value="off" ${cur.rcloneMaxDeleteMode === 'off' ? 'selected' : ''}>Disabled (no limit)</option>
+          <option value="count" ${cur.rcloneMaxDeleteMode === 'count' ? 'selected' : ''}>Max deleted file count (sync / row sync)</option>
+          <option value="percent" ${cur.rcloneMaxDeleteMode === 'percent' ? 'selected' : ''}>Max deleted percentage % (bisync / row sync)</option>
+          <option value="off" ${cur.rcloneMaxDeleteMode === 'off' ? 'selected' : ''}>Disabled (no limit / --force on bisync)</option>
         </select>
       </div>
       <div class="field-row">
@@ -39,7 +39,7 @@ export function openRcloneSettingsDialog(mainCfg, { onSave } = {}) {
         <input id="rcTransfers" type="number" min="1" max="32" class="text-input" value="${escapeHtml(cur.rcloneTransfers)}">
       </div>
       <div class="field-row">
-        <label for="rcCheckers">Parallel checkers (<code>--checkers</code>, 1–32)</label>
+        <label for="rcCheckers">Parallel checkers (<code>--checkers</code>, scans &amp; sync, 1–32)</label>
         <input id="rcCheckers" type="number" min="1" max="32" class="text-input" value="${escapeHtml(cur.rcloneCheckers)}">
       </div>
       <div class="field-row">

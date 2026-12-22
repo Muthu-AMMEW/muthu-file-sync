@@ -53,7 +53,7 @@ function getThemeIcon(themeVal) {
 export async function openOptionsDialog({ globalCfg, platform = {}, onApply } = {}) {
   const isWindows = Boolean(platform?.isWindows);
   const draft = JSON.parse(JSON.stringify(globalCfg || {}));
-  const defaultLogFolder = draft.logFolderPhrase || '';
+  const defaultLogFolder = platform?.logsDir || draft.logFolderPhrase || '';
 
   let sounds = [];
   try {

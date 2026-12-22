@@ -73,7 +73,7 @@ function buildTargetedRcloneArgs(mainCfg = {}) {
   return args;
 }
 
-async function copyFileAny(srcSpec, dstSpec, { failSafeFileCopy = true, extraArgs = [] } = {}) {
+async function copyFileAny(srcSpec, dstSpec, { failSafeFileCopy = true, extraArgs = [], preserveSymlink = false } = {}) {
   const srcCloud = isCloudSpec(srcSpec);
   const dstCloud = isCloudSpec(dstSpec);
 
@@ -83,6 +83,18 @@ async function copyFileAny(srcSpec, dstSpec, { failSafeFileCopy = true, extraArg
   }
 
   fs.mkdirSync(path.dirname(dstSpec), { recursive: true });
+  const lstat = fs.lstatSync(srcSpec);
+  if (preserveSymlink && lstat.isSymbolicLink()) {
+    const target = fs.readlinkSync(srcSpec);
+    try {
+      if (fs.lstatSync(dstSpec)) fs.unlinkSync(dstSpec);
+    } catch {
+      // destination missing
+    }
+    fs.symlinkSync(target, dstSpec);
+    return;
+  }
+
   const srcStat = fs.statSync(srcSpec);
 
   if (failSafeFileCopy !== false) {
@@ -373,6 +385,8 @@ export async function syncFromComparisonRows({
 
     const leftSpec = pair.folderPathPhraseLeft.trim();
     const rightSpec = pair.folderPathPhraseRight.trim();
+    const cmpCfg = pair.localCmpCfg || mainCfg.cmpCfg || {};
+    const preserveSymlink = cmpCfg.handleSymlinks === 'asLink' && Boolean(row.isSymlink);
     const syncCfg = pair.localSyncCfg || mainCfg.syncCfg || {};
     const lTarget = joinSpec(leftSpec, row.relPath);
     const rTarget = joinSpec(rightSpec, row.relPath);
@@ -402,7 +416,7 @@ export async function syncFromComparisonRows({
             if (isCloudSpec(rTarget)) await rcloneMkdir(rTarget);
             else fs.mkdirSync(rTarget, { recursive: true });
           } else {
-            await copyFileAny(lTarget, rTarget, { failSafeFileCopy, extraArgs: targetedRcloneArgs });
+            await copyFileAny(lTarget, rTarget, { failSafeFileCopy, extraArgs: targetedRcloneArgs, preserveSymlink });
           }
           log('success', `Created right: ${row.relPath}`);
         } else if (row.action === SyncOperation.CREATE_LEFT) {
@@ -410,7 +424,7 @@ export async function syncFromComparisonRows({
             if (isCloudSpec(lTarget)) await rcloneMkdir(lTarget);
             else fs.mkdirSync(lTarget, { recursive: true });
           } else {
-            await copyFileAny(rTarget, lTarget, { failSafeFileCopy, extraArgs: targetedRcloneArgs });
+            await copyFileAny(rTarget, lTarget, { failSafeFileCopy, extraArgs: targetedRcloneArgs, preserveSymlink });
           }
           log('success', `Created left: ${row.relPath}`);
         } else if (row.action === SyncOperation.OVERWRITE_RIGHT) {
@@ -418,14 +432,14 @@ export async function syncFromComparisonRows({
             extraArgs: targetedRcloneArgs,
             onWarn: (msg) => { warnCount++; log('warning', msg); },
           });
-          await copyFileAny(lTarget, rTarget, { failSafeFileCopy, extraArgs: targetedRcloneArgs });
+          await copyFileAny(lTarget, rTarget, { failSafeFileCopy, extraArgs: targetedRcloneArgs, preserveSymlink });
           log('success', `Updated right: ${row.relPath}`);
         } else if (row.action === SyncOperation.OVERWRITE_LEFT) {
           await backupBeforeOverwrite(lTarget, row.relPath, syncCfg, syncTimestamp, {
             extraArgs: targetedRcloneArgs,
             onWarn: (msg) => { warnCount++; log('warning', msg); },
           });
-          await copyFileAny(rTarget, lTarget, { failSafeFileCopy, extraArgs: targetedRcloneArgs });
+          await copyFileAny(rTarget, lTarget, { failSafeFileCopy, extraArgs: targetedRcloneArgs, preserveSymlink });
           log('success', `Updated left: ${row.relPath}`);
         } else if (row.action === SyncOperation.DELETE_RIGHT) {
           await deleteItemAny(rTarget, row.relPath, row.isDir, syncCfg, syncTimestamp, { extraArgs: targetedRcloneArgs });
@@ -642,7 +656,9 @@ export async function runNativeRcloneSync({
       if (statusHandler.isCancelled()) break;
       const leftSpec = pair.folderPathPhraseLeft.trim();
       const rightSpec = pair.folderPathPhraseRight.trim();
-      const syncCfg = pair.localSyncCfg || mainCfg.syncCfg || {};
+      const cmpCfg = pair.localCmpCfg || mainCfg.cmpCfg || {};
+    const preserveSymlink = cmpCfg.handleSymlinks === 'asLink' && Boolean(row.isSymlink);
+    const syncCfg = pair.localSyncCfg || mainCfg.syncCfg || {};
       const variant = resync ? 'twoWay' : getSyncVariant(syncCfg.directionCfg);
       const filterArgs = buildRcloneFilterArgs(withHardExcludes(combineFilters(mainCfg.globalFilter, pair.localFilter)));
       const extraArgs = splitExtraArgs(mainCfg.rcloneExtraArgs);
@@ -674,7 +690,7 @@ export async function runNativeRcloneSync({
       }
 
       if (res.code !== 0 && !statusHandler.isCancelled()) {
-        errorCount++;
+        if (errorCount === 0) errorCount++;
         log('error', res.stderr.trim() || `rclone exited with code ${res.code}`);
       }
     }

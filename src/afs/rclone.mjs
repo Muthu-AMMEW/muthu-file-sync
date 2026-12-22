@@ -84,6 +84,7 @@ export function cancelAllRclone() {
 export function rcloneRun(args, {
   timeoutMs = 0,
   track = true,
+  onSpawn,
   onStdoutLine,
   onStderrLine,
   stdinData,
@@ -98,6 +99,7 @@ export function rcloneRun(args, {
     });
 
     if (track) statusHandler.registerChild(child);
+    if (typeof onSpawn === 'function') onSpawn(child);
 
     let stdout = '';
     let stderr = '';
@@ -237,6 +239,7 @@ export async function rcloneLsJson(spec, {
   dirsOnly = false,
   hash = false,
   hashType = 'md5',
+  checkers = 0,
   extraArgs = [],
   timeoutMs = 180000,
   track = true,
@@ -248,6 +251,9 @@ export async function rcloneLsJson(spec, {
   if (hash) {
     args.push('--hash');
     if (hashType) args.push('--hash-type', hashType);
+  }
+  if (Number(checkers) >= 1) {
+    args.push('--checkers', String(Math.max(1, Math.min(32, parseInt(checkers, 10) || 1))));
   }
   if (extraArgs.length) args.push(...extraArgs);
 
@@ -417,7 +423,9 @@ export async function rcloneBisync(leftSpec, rightSpec, {
   if (modifyWindowSec !== null && modifyWindowSec !== undefined) {
     args.push('--modify-window', `${modifyWindowSec}s`);
   }
-  if (maxDeletePercent !== null && maxDeletePercent >= 0 && maxDeletePercent <= 100) {
+  if (maxDeletePercent === null) {
+    args.push('--force');
+  } else if (maxDeletePercent >= 0 && maxDeletePercent <= 100) {
     args.push('--max-delete', String(maxDeletePercent));
   }
   args.push(...filterArgs, ...extraArgs);

@@ -157,22 +157,31 @@ export function buildRcloneFilterArgs(filterCfg = {}) {
   const args = [];
   const excludeLines = splitFilterLines(filterCfg.excludeFilter || '');
   const includeLines = splitFilterLines(filterCfg.includeFilter || '*');
-
-  for (const pat of excludeLines) {
-    args.push('--exclude', toRclonePattern(pat));
-  }
-
   const isDefaultAll = includeLines.length === 0 || (includeLines.length === 1 && includeLines[0] === '*');
+
   if (!isDefaultAll) {
+    // Live rclone requires ordered --filter rules when mixing excludes and includes
+    // (mixing --exclude and --include has indeterminate order and leaks excluded files).
+    for (const pat of excludeLines) {
+      const rp = toRclonePattern(pat);
+      if (rp) args.push('--filter', `- ${rp}`);
+    }
     for (const pat of includeLines) {
-      args.push('--include', toRclonePattern(pat));
+      const rp = toRclonePattern(pat);
+      if (rp) args.push('--filter', `+ ${rp}`);
+    }
+    args.push('--filter', '- *');
+  } else {
+    for (const pat of excludeLines) {
+      const rp = toRclonePattern(pat);
+      if (rp) args.push('--exclude', rp);
     }
   }
 
   const { timeFromMs, sizeMinBytes, sizeMaxBytes } = resolveFilterUnits(filterCfg);
   if (timeFromMs > 0) {
-    const ageHours = Math.max(1, Math.ceil((Date.now() - timeFromMs) / (3600 * 1000)));
-    args.push('--max-age', `${ageHours}h`);
+    const ageSec = Math.max(1, Math.ceil((Date.now() - timeFromMs) / 1000));
+    args.push('--max-age', `${ageSec}s`);
   }
   if (sizeMinBytes > 0) {
     args.push('--min-size', `${Math.round(sizeMinBytes)}B`);

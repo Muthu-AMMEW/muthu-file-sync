@@ -131,7 +131,7 @@ When a newer FreeFileSync version arrives in `reference/FreeFileSync_<NEW>_Sourc
 | File | Purpose |
 | --- | --- |
 | `src/afs/rclone.mjs` | Multi-process `rclone` runner, instant Cancel (`taskkill /T /F` / `SIGTERM`), `lsjson`, `about`, `cat`, `bisync` |
-| `src/afs/cloud_auth.mjs` | Dynamic `rclone config providers` discovery, OAuth tracking (`getAuthStatus`), account CRUD |
+| `src/afs/cloud_auth.mjs` | Dynamic `rclone config providers` discovery, OAuth tracking (`getAuthStatus` / `cancelAuth`), secret redaction, account CRUD |
 | `src/afs/native.mjs` | Windows STA `FolderBrowserDialog`, Recycle Bin, Android Internal/SD Card roots & Termux browser |
 | `src/base/smtp_client.mjs` | Zero-dependency `node:net`/`node:tls` SMTP sender + Test Email check |
 | `src/ui/js/extensions_rclone.js` | Cyan `Rclone` menu popups: Transfer/Safety Settings, Cloud Quota, Storage Diagnostics, rclone Info, Reset Global Settings |
@@ -153,7 +153,7 @@ Every inline custom block in native files is wrapped in `[MFS-EXT:START <name>]`
 | `src/ui/js/options_dlg.js` | `[MFS-EXT:BOUNDARY]` Pure native; NO inline SMTP/rclone controls |
 | `src/ui/js/sync_cfg.js` | `[MFS-EXT:BOUNDARY]` Unlocked parallel ops (1–32) & email notify; NO inline SMTP/rclone extras |
 | `src/config.mjs` | `rclone-config-keys`, `smtp-config`, `IS_TERMUX` `externalApps`, `sanitizeDirectionCfg`, `DEFAULT_GLOBAL_EXCLUDES` (7 rules, NO `*.ffs_gui`/`*.ffs_batch`) |
-| `src/application.mjs` | `api-config-reset`, `api-rclone-resync`, `api-cloud-routes`, `api-smtp-test`, `REPLACE_WHOLE_KEYS`, `DELETE /api/compare/last`, `127.0.0.1` + `X-MFS-Token` |
+| `src/application.mjs` | `api-config-reset`, `api-rclone-resync`, `api-cloud-routes` (incl. `POST /api/cloud/auth-cancel`), `api-smtp-test`, `REPLACE_WHOLE_KEYS`, `DELETE /api/compare/last`, profile `lastSyncTime`/`lastSyncResult` tracking, `127.0.0.1` + `X-MFS-Token` |
 
 ### C. Mandatory Pre-Merge & Post-Merge Upgrade Checklist
 1. **Check marker balance BEFORE and AFTER merging:** verify every `[MFS-EXT:START <name>]` under `src/` has a matching `[MFS-EXT:END <name>]` (0 orphaned/deleted markers).

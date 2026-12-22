@@ -29,13 +29,10 @@ export function buildVersionTargetSpec({
   }
 
   if (style === VersioningStyle.timestampFile) {
-    const dir = path.posix.dirname(cleanRel);
+    // Match FreeFileSync versioning.cpp:91 ("Sample.txt YYYY-MM-DD HHMMSS.txt")
     const base = path.posix.basename(cleanRel);
     const ext = path.posix.extname(base);
-    const stem = ext ? base.slice(0, -ext.length) : base;
-    const stampedName = `${stem} ${stamp}${ext}`;
-    const stampedRel = dir && dir !== '.' ? `${dir}/${stampedName}` : stampedName;
-    return joinSpec(baseSpec, stampedRel);
+    return joinSpec(baseSpec, `${cleanRel} ${stamp}${ext}`);
   }
 
   // VersioningStyle.replace
@@ -95,14 +92,30 @@ export async function ensureVersioningFolder(versioningFolderPhrase) {
   }
 }
 
+function parseStampToLocalMs(stamp) {
+  const m = String(stamp || '').match(/^(\d{4})-(\d{2})-(\d{2}) (\d{2})(\d{2})(\d{2})$/);
+  if (!m) return 0;
+  const d = new Date(
+    parseInt(m[1], 10),
+    parseInt(m[2], 10) - 1,
+    parseInt(m[3], 10),
+    parseInt(m[4], 10),
+    parseInt(m[5], 10),
+    parseInt(m[6], 10)
+  );
+  return Number.isNaN(d.getTime()) ? 0 : d.getTime();
+}
+
 /**
- * Parse timestamp suffix inserted by timestampFile style: "<stem> YYYY-MM-DD HHMMSS<ext>".
+ * Parse timestamp suffix inserted by timestampFile style:
+ *   - Upstream FFS format: "<name>.<ext> YYYY-MM-DD HHMMSS.<ext>" (or "<name> YYYY-MM-DD HHMMSS" without ext)
+ *   - Legacy MFS format:   "<stem> YYYY-MM-DD HHMMSS.<ext>"
  */
 function extractVersionGroupKey(relPath, style) {
   const norm = normalizeSlashes(relPath);
   if (style === VersioningStyle.timestampFolder) {
     const m = norm.match(/^(\d{4}-\d{2}-\d{2} \d{6})\/(.+)$/);
-    if (m) return { key: m[2], stamp: m[1] };
+    if (m) return { key: m[2], stamp: m[1], versionTimeMs: parseStampToLocalMs(m[1]) };
     return null;
   }
   if (style === VersioningStyle.timestampFile) {
@@ -110,19 +123,42 @@ function extractVersionGroupKey(relPath, style) {
     const base = path.posix.basename(norm);
     const ext = path.posix.extname(base);
     const stem = ext ? base.slice(0, -ext.length) : base;
-    const m = stem.match(/^(.+)\s(\d{4}-\d{2}-\d{2} \d{6})$/);
-    if (m) {
-      const origName = `${m[1]}${ext}`;
+
+    // 1. Upstream FFS format: "<origName> YYYY-MM-DD HHMMSS<ext>" where origName ends with ext
+    const mFfs = stem.match(/^(.+)\s(\d{4}-\d{2}-\d{2} \d{6})$/);
+    if (mFfs) {
+      const candidate = mFfs[1];
+      const origName = (ext && candidate.toLowerCase().endsWith(ext.toLowerCase()))
+        ? candidate
+        : `${candidate}${ext}`;
       const key = dir && dir !== '.' ? `${dir}/${origName}` : origName;
-      return { key, stamp: m[2] };
+      return { key, stamp: mFfs[2], versionTimeMs: parseStampToLocalMs(mFfs[2]) };
     }
     return null;
   }
   return null;
 }
 
+function removeEmptyDirsLocal(baseDir, currentDir = baseDir) {
+  if (!fs.existsSync(currentDir)) return;
+  for (const ent of fs.readdirSync(currentDir, { withFileTypes: true })) {
+    if (ent.isDirectory()) {
+      removeEmptyDirsLocal(baseDir, path.join(currentDir, ent.name));
+    }
+  }
+  if (path.resolve(currentDir) !== path.resolve(baseDir)) {
+    try {
+      if (fs.readdirSync(currentDir).length === 0) fs.rmdirSync(currentDir);
+    } catch {
+      // ignore non-empty or permission error
+    }
+  }
+}
+
 /**
  * Enforce retention limits (versionMaxAgeDays, versionCountMin, versionCountMax) on versioning folder.
+ * Matches versioning.cpp:506-530: age cutoff uses local midnight against the version timestamp
+ * (NOT file mtimeMs, so archiving an older file today does not immediately delete the new backup).
  */
 export async function pruneVersioningFolder({
   versioningFolderPhrase,
@@ -138,8 +174,10 @@ export async function pruneVersioningFolder({
   const baseSpec = expandPathMacros(String(versioningFolderPhrase || '').trim());
   if (!baseSpec) return { removed: 0 };
 
-  const cutoffMs = versionMaxAgeDays > 0 ? Date.now() - versionMaxAgeDays * 86400 * 1000 : 0;
-  const groups = new Map(); // origRelPath -> [{ spec, mtimeMs, stamp }]
+  const midnight = new Date();
+  midnight.setHours(0, 0, 0, 0);
+  const cutoffMs = versionMaxAgeDays > 0 ? midnight.getTime() - versionMaxAgeDays * 86400 * 1000 : 0;
+  const groups = new Map(); // origRelPath -> [{ spec, versionTimeMs, stamp, isCloud }]
 
   if (isCloudSpec(baseSpec)) {
     let items = [];
@@ -155,7 +193,7 @@ export async function pruneVersioningFolder({
       if (!groups.has(parsed.key)) groups.set(parsed.key, []);
       groups.get(parsed.key).push({
         spec: joinSpec(baseSpec, rel),
-        mtimeMs: it.ModTime ? Date.parse(it.ModTime) : 0,
+        versionTimeMs: parsed.versionTimeMs || (it.ModTime ? Date.parse(it.ModTime) : 0),
         stamp: parsed.stamp,
         isCloud: true,
       });
@@ -175,7 +213,7 @@ export async function pruneVersioningFolder({
           if (!groups.has(parsed.key)) groups.set(parsed.key, []);
           groups.get(parsed.key).push({
             spec: full,
-            mtimeMs: st.mtimeMs,
+            versionTimeMs: parsed.versionTimeMs || st.mtimeMs,
             stamp: parsed.stamp,
             isCloud: false,
           });
@@ -194,7 +232,7 @@ export async function pruneVersioningFolder({
       const v = versions[idx];
       const rank = idx + 1; // 1 = newest
       const overMaxCount = versionCountMax > 0 && rank > versionCountMax;
-      const expiredByAge = cutoffMs > 0 && v.mtimeMs > 0 && v.mtimeMs < cutoffMs && rank > Math.max(0, versionCountMin);
+      const expiredByAge = cutoffMs > 0 && v.versionTimeMs > 0 && v.versionTimeMs < cutoffMs && rank > Math.max(0, versionCountMin);
 
       if (overMaxCount || expiredByAge) {
         try {
@@ -207,6 +245,10 @@ export async function pruneVersioningFolder({
         }
       }
     }
+  }
+
+  if (removed > 0 && !isCloudSpec(baseSpec)) {
+    removeEmptyDirsLocal(baseSpec);
   }
 
   return { removed };

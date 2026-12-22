@@ -67,7 +67,7 @@ export async function openLogViewer({ logFolder = '' } = {}) {
       if (log.format === 'html') {
         const iframe = document.createElement('iframe');
         iframe.className = 'log-iframe';
-        iframe.sandbox = 'allow-same-origin';
+        iframe.sandbox = '';
         iframe.srcdoc = log.content;
         contentEl.innerHTML = '';
         contentEl.appendChild(iframe);

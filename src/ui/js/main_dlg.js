@@ -574,14 +574,27 @@ class MainDialog {
     if (syncLbl) {
       const dcfg = this.mainCfg?.syncCfg?.directionCfg;
       if (!dcfg) syncLbl.textContent = 'Two way';
-      else if (dcfg.mode === 'diff' && dcfg.dirs?.leftOnly === 'right' && dcfg.dirs?.rightOnly === 'right' && dcfg.dirs?.leftNewer === 'right' && dcfg.dirs?.rightNewer === 'right') {
-        syncLbl.textContent = 'Mirror →';
-      } else if (dcfg.mode === 'change' && dcfg.dirs?.left?.delete_ === 'none' && dcfg.dirs?.right?.create === 'none') {
-        syncLbl.textContent = 'Update >';
-      } else if (dcfg.mode === 'change' && dcfg.dirs?.left?.delete_ === 'right' && dcfg.dirs?.right?.delete_ === 'left') {
-        syncLbl.textContent = 'Two way';
+      else if (dcfg.mode === 'diff') {
+        const d = dcfg.dirs || {};
+        if (d.leftOnly === 'right' && d.rightOnly === 'right' && d.leftNewer === 'right' && d.rightNewer === 'right') {
+          syncLbl.textContent = 'Mirror →';
+        } else if (d.leftOnly === 'right' && d.rightOnly === 'none' && d.leftNewer === 'right' && d.rightNewer === 'none') {
+          syncLbl.textContent = 'Update >';
+        } else {
+          syncLbl.textContent = 'Custom';
+        }
       } else {
-        syncLbl.textContent = 'Custom';
+        const l = dcfg.dirs?.left || {};
+        const r = dcfg.dirs?.right || {};
+        if (l.create === 'right' && l.update === 'right' && l.delete_ === 'right' && r.create === 'left' && r.update === 'left' && r.delete_ === 'left') {
+          syncLbl.textContent = 'Two way';
+        } else if (l.create === 'right' && l.update === 'right' && l.delete_ === 'none' && r.create === 'none' && r.update === 'none' && r.delete_ === 'none') {
+          syncLbl.textContent = 'Update >';
+        } else if (l.create === 'right' && l.update === 'right' && l.delete_ === 'right' && r.create === 'right' && r.update === 'right' && r.delete_ === 'right') {
+          syncLbl.textContent = 'Mirror →';
+        } else {
+          syncLbl.textContent = 'Custom';
+        }
       }
     }
   }
@@ -1226,7 +1239,15 @@ class MainDialog {
         mainCfg: this.mainCfg,
         rows: targetRows,
         jobName: this.activeProfileName || 'MuthuFileSync',
+        profileId: this.activeProfileId || '',
       });
+      if (this.activeProfileId) {
+        const listRes = await api.get('/api/profiles').catch(() => null);
+        if (listRes?.profiles) {
+          this.profiles = listRes.profiles;
+          this.cfgGrid.setProfiles(this.profiles, this.activeProfileId);
+        }
+      }
       if (res.soundHint) playSound(res.soundHint);
       const label = res.summary?.resultLabel || 'Completed';
       const kind = res.summary?.result === 'success' ? 'ok' : res.summary?.result === 'error' ? 'err' : 'warn';
@@ -1258,7 +1279,17 @@ class MainDialog {
     this._setBusy(true);
     this.progress.open('rclone bisync --resync');
     try {
-      const res = await api.post('/api/sync/resync', { mainCfg: this.mainCfg });
+      const res = await api.post('/api/sync/resync', {
+        mainCfg: this.mainCfg,
+        profileId: this.activeProfileId || '',
+      });
+      if (this.activeProfileId) {
+        const listRes = await api.get('/api/profiles').catch(() => null);
+        if (listRes?.profiles) {
+          this.profiles = listRes.profiles;
+          this.cfgGrid.setProfiles(this.profiles, this.activeProfileId);
+        }
+      }
       toast(res.summary?.resultLabel || 'Resync completed', res.summary?.result === 'success' ? 'rc' : 'warn', 4500);
     } catch (err) {
       toast(`Resync failed: ${err.message}`, 'err', 5500);
@@ -1677,21 +1708,50 @@ class MainDialog {
 
   // Native AboutDlgGenerated (zero Donation/activation nagging)
   openAboutModal() {
+    const linkStyle = 'display:inline-flex;align-items:center;padding:3px 8px;border:1px solid var(--border);border-radius:4px;background:var(--bg-btn);color:var(--fg-text);text-decoration:none;font-size:11.5px;white-space:nowrap;';
+    const links = [
+      { label: 'GitHub', href: 'https://github.com/Muthu-AMMEW' },
+      { label: 'Repository', href: 'https://github.com/Muthu-AMMEW/muthu-file-sync' },
+      { label: 'GitHub Issues', href: 'https://github.com/Muthu-AMMEW/muthu-file-sync/issues' },
+      { label: 'LinkedIn', href: 'https://www.linkedin.com/in/muthu-ammew' },
+      { label: 'Telegram', href: 'https://t.me/MuthuAMMEW' },
+      { label: 'WhatsApp', href: 'https://wa.me/Muthu.AMMEW' },
+      { label: 'X', href: 'https://x.com/MuthuAMMEW' },
+      { label: 'Facebook', href: 'https://fb.me/Muthu.AMMEW' },
+    ];
+    const linksHtml = links
+      .map((l) => `<a href="${escapeHtml(l.href)}" target="_blank" rel="noopener" style="${linkStyle}">${escapeHtml(l.label)}</a>`)
+      .join('');
     openModal({
       title: 'About MuthuFileSync',
       icon: 'about.png',
       size: 'narrow',
       bodyHtml: `
-        <div style="text-align:center;padding:8px 0">
-          <img src="${iconUrl('FreeFileSync.png')}" alt="" style="width:56px;height:56px;margin-bottom:8px">
-          <h2 style="margin:0 0 4px">MuthuFileSync</h2>
-          <div style="color:var(--fg-muted);font-size:12.5px;margin-bottom:10px">
+        <div style="text-align:center;padding:6px 0 8px">
+          <img src="${iconUrl('FreeFileSync.png')}" alt="" style="width:52px;height:52px;margin-bottom:6px">
+          <h2 style="margin:0 0 4px;font-size:19px">MuthuFileSync</h2>
+          <div style="color:var(--fg-muted);font-size:12.5px;margin-bottom:8px">
             Version <strong>${escapeHtml(this.version.appVersion || '1.0.0')}</strong> (Base FreeFileSync <strong>${escapeHtml(this.version.baseFfsVersion || '14.14')}</strong>)
           </div>
-          <p style="margin:0;font-size:12px;color:var(--fg-muted);line-height:1.5">
+          <p style="margin:0 0 8px;font-size:12px;color:var(--fg-muted);line-height:1.45">
             Zero-dependency Node.js + Vanilla Web UI port powered by <code>rclone</code>.<br>
             Portable config, parallel file operations (1–32), and Own SMTP Server are all unlocked and free.
           </p>
+        </div>
+        <div style="border-top:1px solid var(--border-light);padding:8px 0;font-size:12px;line-height:1.45">
+          <div style="font-weight:700;margin-bottom:2px">Copyright &copy; 2026 Muthu Arivazhagan</div>
+          <div style="color:var(--fg-muted);font-size:11.5px;margin-bottom:7px">Full-Stack MERN Developer</div>
+          <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center">${linksHtml}</div>
+        </div>
+        <div style="border-top:1px solid var(--border-light);padding:8px 0 2px;font-size:11.5px;color:var(--fg-muted);line-height:1.45">
+          <div style="font-weight:700;color:var(--fg-text);margin-bottom:3px">License &amp; Open-Source Credits</div>
+          <div>Licensed under <strong>GNU GPL v3.0</strong> &mdash; provided <strong>without any warranty</strong> (see <code>LICENSE</code> and <code>NOTICE.md</code>).</div>
+          <ul style="margin:5px 0 4px;padding-left:18px">
+            <li><a href="https://freefilesync.org/" target="_blank" rel="noopener" style="color:inherit"><strong>FreeFileSync 14.14</strong></a> &copy; Zenju (GNU GPL v3.0) &mdash; UI/logic reference &amp; <code>Resources/</code> assets (unofficial independent port).</li>
+            <li><a href="https://rclone.org/" target="_blank" rel="noopener" style="color:inherit"><strong>rclone</strong></a> &copy; Nick Craig-Wood &amp; contributors (MIT) &mdash; external multi-cloud CLI backend (not bundled).</li>
+            <li><a href="https://nodejs.org/" target="_blank" rel="noopener" style="color:inherit"><strong>Node.js</strong></a> &copy; OpenJS Foundation &amp; contributors (MIT) &mdash; runtime.</li>
+          </ul>
+          <div style="font-size:11px;color:var(--fg-subtle)">Upstream FreeFileSync <code>License.txt</code> reference notices (not linked at runtime): wxWidgets, OpenSSL (Apache 2.0), curl, libssh2, PuTTY.</div>
         </div>`,
       buttons: [{ label: 'OK', className: 'btn-primary' }],
     });

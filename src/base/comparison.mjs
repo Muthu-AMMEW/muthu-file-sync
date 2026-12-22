@@ -6,7 +6,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { BASELINE_DIR, ensureDirSync } from '../mfs_paths.mjs';
-import { hashPairKey, normalizeSlashes, parseIsoTimeMs, safeJsonParse } from '../base_tools.mjs';
+import { hashPairKey, normalizeSlashes, parseIsoTimeMs, safeJsonParse, stripAnsi } from '../base_tools.mjs';
 import { isCloudSpec } from '../afs/abstract.mjs';
 import { rcloneBisync, rcloneLsJson, splitExtraArgs } from '../afs/rclone.mjs';
 import { CompareVariant, SymLinkHandling } from '../config.mjs';
@@ -139,10 +139,19 @@ async function scanLocalFolder(rootPath, {
         name: ent.name,
         isDir,
         isSymlink: isLink,
+        linkTarget: '',
         size: isDir ? 0 : stat.size,
         mtimeMs: Math.round(stat.mtimeMs),
         hash: '',
       };
+
+      if (isLink && handleSymlinks === SymLinkHandling.asLink) {
+        try {
+          entry.linkTarget = fs.readlinkSync(fullPath);
+        } catch {
+          entry.linkTarget = '';
+        }
+      }
 
       if (!isDir && compareVar === CompareVariant.content) {
         try {
@@ -171,6 +180,7 @@ async function scanLocalFolder(rootPath, {
 async function scanCloudFolder(spec, {
   compareVar = CompareVariant.timeSize,
   matcher,
+  checkers = 1,
   extraArgs = [],
   onProgress,
 } = {}) {
@@ -180,6 +190,7 @@ async function scanCloudFolder(spec, {
     recursive: true,
     hash: wantHash,
     hashType: 'md5',
+    checkers,
     extraArgs,
   });
 
@@ -245,6 +256,12 @@ export function compareItemPair(leftItem, rightItem, {
 
   if (leftItem.isDir !== rightItem.isDir) return CompareResult.CONFLICT;
   if (leftItem.isDir && rightItem.isDir) return CompareResult.EQUAL;
+  if (leftItem.isSymlink && rightItem.isSymlink && (leftItem.linkTarget || rightItem.linkTarget)) {
+    if (leftItem.linkTarget === rightItem.linkTarget) return CompareResult.EQUAL;
+    const tEq = timesEqualWithTolerance(leftItem.mtimeMs, rightItem.mtimeMs, timeToleranceSec, ignoreTimeShiftMinutes);
+    if (tEq) return CompareResult.CONFLICT;
+    return leftItem.mtimeMs > rightItem.mtimeMs ? CompareResult.LEFT_NEWER : CompareResult.RIGHT_NEWER;
+  }
 
   if (compareVar === CompareVariant.size) {
     return leftItem.size === rightItem.size ? CompareResult.EQUAL : CompareResult.DIFFERENT;
@@ -281,20 +298,34 @@ export function parseBisyncDryRunOutput(outputText) {
   const lines = String(outputText ?? '').split(/\r?\n/);
 
   for (const rawLine of lines) {
-    const line = rawLine.trim();
+    const trimmed = rawLine.trim();
+    if (!trimmed) continue;
+
+    // rcloneBisync uses --use-json-log, which wraps bisync notices in JSON with embedded ANSI escapes
+    const jsonObj = trimmed.startsWith('{') ? safeJsonParse(trimmed, null) : null;
+    const line = stripAnsi(jsonObj?.msg ?? trimmed).trim();
     if (!line) continue;
 
     // rclone bisync dry-run typical markers:
     // "- Path1    File is new           - foo/bar.txt"
     // "- Path2    File is newer         - foo/bar.txt"
     // "- Path1    File was deleted      - foo/bar.txt"
-    // "NOTICE: foo/bar.txt: Skipped copy as --dry-run is set"
     const pathMatch = line.match(/^-\s+(Path[12])\s+(.+?)\s+-\s+(.+)$/);
     if (pathMatch) {
       const side = pathMatch[1] === 'Path1' ? 'left' : 'right';
       const detail = pathMatch[2].trim();
       const relPath = normalizeSlashes(pathMatch[3].trim());
       changes.push({ side, detail, relPath, raw: line });
+      continue;
+    }
+
+    if (jsonObj?.skipped && jsonObj?.object) {
+      changes.push({
+        side: 'both',
+        detail: `dry-run ${String(jsonObj.skipped).toLowerCase()}`,
+        relPath: normalizeSlashes(String(jsonObj.object).trim()),
+        raw: line,
+      });
       continue;
     }
 
@@ -313,13 +344,18 @@ export function parseBisyncDryRunOutput(outputText) {
 
 export async function runBisyncDryRun(leftSpec, rightSpec, mainCfg = {}) {
   const filterArgs = buildRcloneFilterArgs(withHardExcludes(mainCfg.globalFilter || {}));
+  const extraArgs = splitExtraArgs(mainCfg.rcloneExtraArgs);
+  const maxDeletePercent = mainCfg.rcloneMaxDeleteMode === 'off'
+    ? null
+    : (mainCfg.rcloneMaxDeleteMode === 'percent' ? mainCfg.rcloneMaxDelete : 50);
   const res = await rcloneBisync(leftSpec, rightSpec, {
     dryRun: true,
     filterArgs,
     transfers: mainCfg.rcloneTransfers || 1,
     checkers: mainCfg.rcloneCheckers || 1,
     modifyWindowSec: mainCfg.rcloneModifyWindowSec ?? 1,
-    maxDeletePercent: mainCfg.rcloneMaxDeleteMode === 'percent' ? mainCfg.rcloneMaxDelete : 50,
+    maxDeletePercent,
+    extraArgs,
   });
   const combined = `${res.stdout}\n${res.stderr}`;
   return {
@@ -373,6 +409,7 @@ export async function compareAllPairs(mainCfg, globalCfg = {}) {
           compareVar,
           handleSymlinks: cmpCfg.handleSymlinks || SymLinkHandling.exclude,
           matcher,
+          checkers: mainCfg.rcloneCheckers || 1,
           extraArgs,
           onProgress: (count, rel) => statusHandler.update({
             currentItem: `L: ${rel}`,
@@ -383,6 +420,7 @@ export async function compareAllPairs(mainCfg, globalCfg = {}) {
           compareVar,
           handleSymlinks: cmpCfg.handleSymlinks || SymLinkHandling.exclude,
           matcher,
+          checkers: mainCfg.rcloneCheckers || 1,
           extraArgs,
           onProgress: (count, rel) => statusHandler.update({
             currentItem: `R: ${rel}`,

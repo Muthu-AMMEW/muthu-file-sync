@@ -84,9 +84,10 @@ LAUNCHER="$SHORTCUT_DIR/MuthuFileSync"
 echo "[MuthuFileSync] Setting up Termux shortcut..."
 mkdir -p "$SHORTCUT_DIR"
 
+ESCAPED_DIR="$(printf '%q' "$APP_DIR")"
 cat > "$LAUNCHER" <<EOF
 #!/data/data/com.termux/files/usr/bin/bash
-cd "$APP_DIR"
+cd $ESCAPED_DIR
 node "src/application.mjs"
 EOF
 
@@ -111,6 +112,13 @@ function build() {
 
   const srcCount = copyDirRecursive(SRC_DIR, path.join(DIST_ROOT, 'src'));
   const resCount = copyResources(RESOURCES_DIR, path.join(DIST_ROOT, 'Resources'));
+
+  for (const docFile of ['LICENSE', 'NOTICE.md']) {
+    const srcDoc = path.join(ROOT, docFile);
+    if (fs.existsSync(srcDoc)) {
+      fs.copyFileSync(srcDoc, path.join(DIST_ROOT, docFile));
+    }
+  }
 
   fs.mkdirSync(path.join(DIST_ROOT, 'Logs'), { recursive: true });
   fs.mkdirSync(path.join(DIST_ROOT, 'Profiles'), { recursive: true });
