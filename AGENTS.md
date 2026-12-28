@@ -149,6 +149,8 @@ Every inline custom block in native files is wrapped in `[MFS-EXT:START <name>]`
 | `src/ui/js/cloud_setup.js` | `gdrive-credentials-popup` (`openGoogleDriveAddDialog`), `gdrive-row-actions` (compact `⋮` / right-click / dblclick Edit & Reconnect), `oauth-wait-popup`, `more-clouds-tab`, `more-clouds-pane`, `more-clouds-handlers` (incl. Google Drive in BOTH tabs, Edit/Reconnect, `Show secret`, `userPickedTab` race guard) |
 | `src/ui/styles/modals.css` | `more-clouds-css`, `more-clouds-panel-css`, `oauth-log-css`, `more-clouds-mobile-css` |
 | `src/ui/js/shared.js` | `cloud-spec-helper` (`isCloudSpec`), `mobile-viewport-fix` (`syncViewportHeight` / `--app-h`) + `X-MFS-Token` API client |
+| `src/ui/js/file_grid.js` | `human-size-display` (`KB`/`MB`/`GB` display in Size column, numeric sorting kept), `grid-tooltip-and-tap` (exact bytes/path/date hover tooltip, center diff/action descriptions, & mobile single-tap Size details popup) |
+| `src/ui/styles/layout.css` | `mobile-portrait-vertical-size` (stack Size vertically underneath filenames on mobile portrait `<= 720px`, hidden on folders, side Size column hidden on portrait) |
 | `src/ui/js/folder_selector.js` | `[MFS-EXT:BOUNDARY]` Windows native picker, Android Termux Local Folder Browser, `☁` hook |
 | `src/ui/js/options_dlg.js` | `[MFS-EXT:BOUNDARY]` Pure native; NO inline SMTP/rclone controls |
 | `src/ui/js/sync_cfg.js` | `[MFS-EXT:BOUNDARY]` Unlocked parallel ops (1–32) & email notify; NO inline SMTP/rclone extras |
@@ -166,3 +168,9 @@ Every inline custom block in native files is wrapped in `[MFS-EXT:START <name>]`
    - Cyan top `Rclone` menu has all 7 items; `Reset Global Settings` keeps `Profiles/` & `SMTP` checked by default.
    - Android Portrait (`390×844`) & Landscape viewport (`--app-h`) show zero overflow and zero console errors.
    - `node scripts/build.mjs` succeeds cleanly without `reference/`, `Gtk3Styles*.css`, or `cacert.pem`.
+
+### D. Locked Custom UI/UX Behaviors (NEVER Revert During Upstream Upgrades)
+When merging a newer FreeFileSync source version from `reference/`, **DO NOT** revert the following `MuthuFileSync` custom behaviors back to FreeFileSync's original raw-bytes or desktop-only logic — always preserve them intact inside their `[MFS-EXT]` markers:
+1. **Human-Readable Size Column + Exact Bytes Tooltip (`human-size-display`, `grid-tooltip-and-tap` in `src/ui/js/file_grid.js`):** Always show compact `KB` / `MB` / `GB` / `TB` / `B` in the Size column on both Desktop and Mobile while keeping numeric sorting in exact bytes and showing exact byte counts inside hover tooltips (`Size: 44.2 KB (45,267 bytes)`).
+2. **Mobile Portrait Vertical Size Stack (`mobile-portrait-vertical-size` in `src/ui/styles/layout.css` & `file_grid.js`):** On narrow mobile portrait viewports (`<= 720px`), always hide the side `.hdr-size` / `.g-size` column and display `.g-mobile-size` vertically underneath filenames (omitted on folder rows so zero empty lines appear). Desktop layout (`> 720px`) stays 1:1 unchanged.
+3. **Mobile Single-Tap Size Details Popup (`grid-tooltip-and-tap` in `src/ui/js/file_grid.js`):** Keep single-tap on `.g-mobile-size` / mobile `.g-size` opening the compact item details popup (full path, exact bytes size, modified date & time, difference, action) so it never collides with long-press row context menus.

@@ -635,7 +635,8 @@ export class TreeGrid {
         const r = node.rightPath || '';
         tr.title = l && r ? `${l}\n${r}` : (l || r || node.label);
       } else {
-        tr.title = `${node.label}: ${formatNumber(node.itemCount)} item(s), ${formatBytes(node.bytes)} (${node.percent}%)`;
+        const pathHdr = node.relPath ? `${node.relPath}\n` : '';
+        tr.title = `${pathHdr}${node.label}\n  Items: ${formatNumber(node.itemCount)}\n  Size: ${formatBytes(node.bytes)} (${formatNumber(node.bytes)} bytes) — ${node.percent}%`;
       }
 
       const indentPx = node.level * 16;

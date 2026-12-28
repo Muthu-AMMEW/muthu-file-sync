@@ -10,28 +10,28 @@
 //   - Progressive chunk rendering (NO silent 1,500-row cutoff!)
 //   - Overview NavigationMarker (.nav-marked) + scroll-to-node
 
-import { escapeHtml, formatBytes, formatDate, formatNumber, iconUrl, openContextMenu } from './shared.js';
+import { escapeHtml, formatBytes, formatDate, formatDateFull, formatNumber, iconUrl, openContextMenu, openModal } from './shared.js';
 
 export const ACTION_META = {
-  SO_CREATE_RIGHT:        { icon: 'so_create_right_sicon.png', label: 'Create right',        rowClass: 'row-create' },
-  SO_CREATE_LEFT:         { icon: 'so_create_left_sicon.png',  label: 'Create left',         rowClass: 'row-create' },
-  SO_OVERWRITE_RIGHT:     { icon: 'so_update_right_sicon.png', label: 'Update right',        rowClass: 'row-update' },
-  SO_OVERWRITE_LEFT:      { icon: 'so_update_left_sicon.png',  label: 'Update left',         rowClass: 'row-update' },
-  SO_DELETE_RIGHT:        { icon: 'so_delete_right_sicon.png', label: 'Delete right',        rowClass: 'row-delete' },
-  SO_DELETE_LEFT:         { icon: 'so_delete_left_sicon.png',  label: 'Delete left',         rowClass: 'row-delete' },
-  SO_DO_NOTHING:          { icon: 'so_none_sicon.png',         label: 'Do nothing',          rowClass: '' },
-  SO_EQUAL:               { icon: 'cat_equal_sicon.png',       label: 'Equal',               rowClass: 'row-equal' },
-  SO_UNRESOLVED_CONFLICT: { icon: 'cat_conflict_small.png',    label: 'Unresolved conflict', rowClass: 'row-conflict' },
+  SO_CREATE_RIGHT:        { icon: 'so_create_right_sicon.png', label: 'Create right',        desc: 'Create item on right side',        rowClass: 'row-create' },
+  SO_CREATE_LEFT:         { icon: 'so_create_left_sicon.png',  label: 'Create left',         desc: 'Create item on left side',         rowClass: 'row-create' },
+  SO_OVERWRITE_RIGHT:     { icon: 'so_update_right_sicon.png', label: 'Update right',        desc: 'Update item on right side',        rowClass: 'row-update' },
+  SO_OVERWRITE_LEFT:      { icon: 'so_update_left_sicon.png',  label: 'Update left',         desc: 'Update item on left side',         rowClass: 'row-update' },
+  SO_DELETE_RIGHT:        { icon: 'so_delete_right_sicon.png', label: 'Delete right',        desc: 'Delete item on right side',        rowClass: 'row-delete' },
+  SO_DELETE_LEFT:         { icon: 'so_delete_left_sicon.png',  label: 'Delete left',         desc: 'Delete item on left side',         rowClass: 'row-delete' },
+  SO_DO_NOTHING:          { icon: 'so_none_sicon.png',         label: 'Do nothing',          desc: 'Do nothing',                       rowClass: '' },
+  SO_EQUAL:               { icon: 'cat_equal_sicon.png',       label: 'Equal',               desc: 'Both sides are equal',             rowClass: 'row-equal' },
+  SO_UNRESOLVED_CONFLICT: { icon: 'cat_conflict_small.png',    label: 'Unresolved conflict', desc: 'Conflict — cannot determine sync direction automatically', rowClass: 'row-conflict' },
 };
 
 export const CMP_META = {
-  FILE_EQUAL:             { icon: 'cat_equal_sicon.png',       label: 'Equal' },
-  FILE_LEFT_ONLY:         { icon: 'cat_left_only_sicon.png',   label: 'Left only' },
-  FILE_RIGHT_ONLY:        { icon: 'cat_right_only_sicon.png',  label: 'Right only' },
-  FILE_LEFT_NEWER:        { icon: 'cat_left_newer_sicon.png',  label: 'Left newer' },
-  FILE_RIGHT_NEWER:       { icon: 'cat_right_newer_sicon.png', label: 'Right newer' },
-  FILE_DIFFERENT_CONTENT: { icon: 'cat_different_sicon.png',   label: 'Different content' },
-  FILE_CONFLICT:          { icon: 'cat_conflict_small.png',    label: 'Conflict' },
+  FILE_EQUAL:             { icon: 'cat_equal_sicon.png',       label: 'Equal',             desc: 'Both sides are equal' },
+  FILE_LEFT_ONLY:         { icon: 'cat_left_only_sicon.png',   label: 'Left only',         desc: 'Item exists on left side only' },
+  FILE_RIGHT_ONLY:        { icon: 'cat_right_only_sicon.png',  label: 'Right only',        desc: 'Item exists on right side only' },
+  FILE_LEFT_NEWER:        { icon: 'cat_left_newer_sicon.png',  label: 'Left newer',        desc: 'Left side is newer' },
+  FILE_RIGHT_NEWER:       { icon: 'cat_right_newer_sicon.png', label: 'Right newer',       desc: 'Right side is newer' },
+  FILE_DIFFERENT_CONTENT: { icon: 'cat_different_sicon.png',   label: 'Different content', desc: 'Items have different content' },
+  FILE_CONFLICT:          { icon: 'cat_conflict_small.png',    label: 'Conflict',          desc: 'Conflict / ambiguous modification' },
 };
 
 // Crisp inline SVGs (Icons.zip has no generic plain file.png or folder.png)
@@ -488,31 +488,109 @@ export class FileGrid {
     const canCheck = !row.excluded && row.action !== 'SO_EQUAL';
     const isDiffView = this.viewMode === 'diff';
 
-    const leftSizeTxt = row.left ? (row.isDir ? '' : row.isSymlink ? '<Symlink>' : formatNumber(row.left.size)) : '';
-    const rightSizeTxt = row.right ? (row.isDir ? '' : row.isSymlink ? '<Symlink>' : formatNumber(row.right.size)) : '';
-    const leftSizeTip = row.left && !row.isDir && !row.isSymlink ? formatBytes(row.left.size) : '';
-    const rightSizeTip = row.right && !row.isDir && !row.isSymlink ? formatBytes(row.right.size) : '';
+    // [MFS-EXT:START human-size-display] Compact KB/MB/GB in Size column (numeric sorting preserved) — DO NOT revert to raw bytes on FreeFileSync upgrade
+    const leftSizeTxt = row.left ? (row.isDir ? '' : row.isSymlink ? '<Symlink>' : formatBytes(row.left.size)) : '';
+    const rightSizeTxt = row.right ? (row.isDir ? '' : row.isSymlink ? '<Symlink>' : formatBytes(row.right.size)) : '';
+    // [MFS-EXT:END human-size-display]
+
+    // [MFS-EXT:START grid-tooltip-and-tap] Exact bytes/path/date hover tooltip + Mobile single-tap Size details popup — DO NOT remove on FreeFileSync upgrade
+    const pair = this.pairs[row.pairIndex] || {};
+    const buildSideDetails = (side) => {
+      const root = side === 'right' ? pair.folderPathPhraseRight : pair.folderPathPhraseLeft;
+      const meta = side === 'right' ? row.right : row.left;
+      const fullPath = joinDisplayRoot(root, row.relPath) || row.relPath;
+      if (!meta) {
+        return { fullPath, lines: ['<Item not existing>'], status: 'missing', exactBytes: '', shortSize: '', dateStr: '' };
+      }
+      if (row.isSymlink) {
+        const dateStr = meta.mtimeMs ? formatDateFull(meta.mtimeMs) : '';
+        return { fullPath, lines: ['<Symlink>', ...(dateStr ? [`Date: ${dateStr}`] : [])], status: 'symlink', exactBytes: '', shortSize: '<Symlink>', dateStr };
+      }
+      if (row.isDir) {
+        const dateStr = meta.mtimeMs ? formatDateFull(meta.mtimeMs) : '';
+        return { fullPath, lines: ['<Folder>', ...(dateStr ? [`Date: ${dateStr}`] : [])], status: 'dir', exactBytes: '', shortSize: '', dateStr };
+      }
+      const shortSize = formatBytes(meta.size);
+      const exactBytes = `${formatNumber(meta.size)} bytes`;
+      const dateStr = meta.mtimeMs ? formatDateFull(meta.mtimeMs) : '';
+      return {
+        fullPath,
+        lines: [`Size: ${shortSize} (${exactBytes})`, ...(dateStr ? [`Date: ${dateStr}`] : [])],
+        status: 'file',
+        exactBytes,
+        shortSize,
+        dateStr,
+      };
+    };
+    const leftDet = buildSideDetails('left');
+    const rightDet = buildSideDetails('right');
+    const leftTip = `${leftDet.fullPath}\n  ${leftDet.lines.join('\n  ')}`;
+    const rightTip = `${rightDet.fullPath}\n  ${rightDet.lines.join('\n  ')}`;
+
+    const showDetailsPopup = (side) => {
+      const det = side === 'right' ? rightDet : leftDet;
+      const sideLabel = side === 'right' ? 'Right' : 'Left';
+      openModal({
+        title: `${sideLabel} Item Details`,
+        icon: row.isDir ? 'root_folder.png' : 'data.png',
+        size: 'narrow',
+        bodyHtml: `
+          <div class="mfs-item-detail-box">
+            <table class="kv-table">
+              <tr><td>Full path</td><td><code>${escapeHtml(det.fullPath)}</code></td></tr>
+              ${det.status === 'missing'
+                ? `<tr><td>Status</td><td>&lt;Item not existing&gt;</td></tr>`
+                : det.status === 'symlink'
+                  ? `<tr><td>Type</td><td>&lt;Symlink&gt;</td></tr>${det.dateStr ? `<tr><td>Modified</td><td>${escapeHtml(det.dateStr)}</td></tr>` : ''}`
+                  : det.status === 'dir'
+                    ? `<tr><td>Type</td><td>Folder</td></tr>${det.dateStr ? `<tr><td>Modified</td><td>${escapeHtml(det.dateStr)}</td></tr>` : ''}`
+                    : `<tr><td>Size</td><td><strong>${escapeHtml(det.shortSize)}</strong> (${escapeHtml(det.exactBytes)})</td></tr>
+                       ${det.dateStr ? `<tr><td>Modified</td><td>${escapeHtml(det.dateStr)}</td></tr>` : ''}`}
+              <tr><td>Difference</td><td>${escapeHtml(cmpMeta.desc || cmpMeta.label)}</td></tr>
+              <tr><td>Action</td><td>${escapeHtml(actMeta.desc || actMeta.label)}</td></tr>
+            </table>
+          </div>`,
+        buttons: [{ label: 'Close', className: 'btn-primary' }],
+      });
+    };
+
+    const mobileLeftSizeHtml = row.left && !row.isDir ? `<div class="g-mobile-size" data-side="left">${escapeHtml(leftSizeTxt)}</div>` : '';
+    const mobileRightSizeHtml = row.right && !row.isDir ? `<div class="g-mobile-size" data-side="right">${escapeHtml(rightSizeTxt)}</div>` : '';
+    // [MFS-EXT:END grid-tooltip-and-tap]
 
     div.innerHTML = `
       <div class="g-rownum">${item.rowIndex}</div>
-      <div class="g-pane g-left${row.left ? '' : ' side-missing'}" title="${escapeHtml(row.relPath)}">
-        <div class="g-path">${row.left ? `${itemSvg}<span>${escapeHtml(item.labelLeft)}</span>` : ''}</div>
+      <div class="g-pane g-left${row.left ? '' : ' side-missing'}" title="${escapeHtml(leftTip)}">
+        <div class="g-path">${row.left ? `${itemSvg}<div class="g-path-text"><span>${escapeHtml(item.labelLeft)}</span>${mobileLeftSizeHtml}</div>` : ''}</div>
         ${this.showDateCol ? `<div class="g-date">${row.left && !row.isDir ? escapeHtml(formatDate(row.left.mtimeMs)) : ''}</div>` : ''}
-        <div class="g-size" title="${escapeHtml(leftSizeTip)}">${escapeHtml(leftSizeTxt)}</div>
+        <div class="g-size" data-side="left" title="${escapeHtml(leftTip)}">${escapeHtml(leftSizeTxt)}</div>
       </div>
       <div class="g-sash-gap"></div>
-      <div class="g-center" title="${escapeHtml(isDiffView ? cmpMeta.label : actMeta.label)} — Click/Right-click">
-        <div class="g-c-chk">${canCheck ? `<input type="checkbox" class="action-chk" ${row.selected ? 'checked' : ''} aria-label="Include item">` : ''}</div>
-        <div class="g-c-diff${isDiffView ? '' : ' g-c-dim'}"><img src="${iconUrl(cmpMeta.icon)}" alt="${escapeHtml(cmpMeta.label)}"></div>
-        <div class="g-c-act${isDiffView ? ' g-c-dim' : ''}"><img src="${iconUrl(actMeta.icon)}" alt="${escapeHtml(actMeta.label)}"></div>
+      <div class="g-center">
+        <div class="g-c-chk" title="Include / Exclude item">${canCheck ? `<input type="checkbox" class="action-chk" ${row.selected ? 'checked' : ''} aria-label="Include item">` : ''}</div>
+        <div class="g-c-diff${isDiffView ? '' : ' g-c-dim'}" title="${escapeHtml(cmpMeta.desc || cmpMeta.label)}"><img src="${iconUrl(cmpMeta.icon)}" alt="${escapeHtml(cmpMeta.label)}"></div>
+        <div class="g-c-act${isDiffView ? ' g-c-dim' : ''}" title="${escapeHtml(actMeta.desc || actMeta.label)}"><img src="${iconUrl(actMeta.icon)}" alt="${escapeHtml(actMeta.label)}"></div>
       </div>
       <div class="g-sash-gap"></div>
-      <div class="g-pane g-right${row.right ? '' : ' side-missing'}" title="${escapeHtml(row.relPath)}">
-        <div class="g-path">${row.right ? `${itemSvg}<span>${escapeHtml(item.labelRight)}</span>` : ''}</div>
+      <div class="g-pane g-right${row.right ? '' : ' side-missing'}" title="${escapeHtml(rightTip)}">
+        <div class="g-path">${row.right ? `${itemSvg}<div class="g-path-text"><span>${escapeHtml(item.labelRight)}</span>${mobileRightSizeHtml}</div>` : ''}</div>
         ${this.showDateCol ? `<div class="g-date">${row.right && !row.isDir ? escapeHtml(formatDate(row.right.mtimeMs)) : ''}</div>` : ''}
-        <div class="g-size" title="${escapeHtml(rightSizeTip)}">${escapeHtml(rightSizeTxt)}</div>
+        <div class="g-size" data-side="right" title="${escapeHtml(rightTip)}">${escapeHtml(rightSizeTxt)}</div>
       </div>
     `;
+
+    // [MFS-EXT:START grid-tooltip-and-tap] Single-tap Size opens details popup (no long-press context-menu conflict)
+    div.querySelectorAll('.g-mobile-size, .g-size').forEach((sizeEl) => {
+      sizeEl.addEventListener('click', (e) => {
+        if (window.innerWidth > 720 && sizeEl.classList.contains('g-size')) return;
+        const side = sizeEl.dataset.side === 'right' ? 'right' : 'left';
+        const meta = side === 'right' ? row.right : row.left;
+        if (!meta || row.isDir) return;
+        e.stopPropagation();
+        showDetailsPopup(side);
+      });
+    });
+    // [MFS-EXT:END grid-tooltip-and-tap]
 
     const chk = div.querySelector('.action-chk');
     if (chk) {

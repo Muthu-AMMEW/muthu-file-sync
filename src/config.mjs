@@ -529,6 +529,7 @@ export function listProfiles() {
         modifiedAt: stat.mtime.toISOString(),
         lastSyncTime: data.lastSyncTime || null,
         lastSyncResult: data.lastSyncResult || null,
+        lastSyncStats: data.lastSyncStats || null,
         pairCount: 1 + (Array.isArray(data.mainCfg?.additionalPairs) ? data.mainCfg.additionalPairs.length : 0),
         notes: data.notes || '',
       });
@@ -573,6 +574,7 @@ export function writeProfile(name, mainCfg, extra = {}) {
     isBatch: Boolean(extra.isBatch),
     lastSyncTime: extra.lastSyncTime || null,
     lastSyncResult: extra.lastSyncResult || null,
+    lastSyncStats: extra.lastSyncStats || null,
     mainCfg: sanitizeMainConfig(mainCfg),
     savedAt: new Date().toISOString(),
   };

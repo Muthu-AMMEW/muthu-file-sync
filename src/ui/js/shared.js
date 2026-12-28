@@ -59,6 +59,17 @@ export function formatDate(msOrIso) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
+export function formatDateFull(msOrIso) {
+  if (!msOrIso) return '';
+  const d = new Date(msOrIso);
+  if (Number.isNaN(d.getTime())) return '';
+  const pad = (v) => String(v).padStart(2, '0');
+  const h24 = d.getHours();
+  const ampm = h24 >= 12 ? 'PM' : 'AM';
+  const h12 = h24 % 12 || 12;
+  return `${pad(d.getDate())}-${pad(d.getMonth() + 1)}-${d.getFullYear()}  ${pad(h12)}:${pad(d.getMinutes())}:${pad(d.getSeconds())} ${ampm}`;
+}
+
 export function formatDuration(ms) {
   const sec = Math.max(0, Math.floor((Number(ms) || 0) / 1000));
   const h = Math.floor(sec / 3600);
@@ -66,6 +77,15 @@ export function formatDuration(ms) {
   const s = sec % 60;
   const pad = (v) => String(v).padStart(2, '0');
   return h > 0 ? `${pad(h)}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
+}
+
+export function formatDurationFull(ms) {
+  const sec = Math.max(0, Math.floor((Number(ms) || 0) / 1000));
+  const h = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  const s = sec % 60;
+  const pad = (v) => String(v).padStart(2, '0');
+  return `${pad(h)}:${pad(m)}:${pad(s)}`;
 }
 
 // [MFS-EXT:START cloud-spec-helper] Unified local vs rclone cloud spec detector — DO NOT DELETE/OVERWRITE during FreeFileSync upgrade

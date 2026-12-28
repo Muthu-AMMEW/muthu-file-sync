@@ -510,6 +510,9 @@ export async function compareAllPairs(mainCfg, globalCfg = {}) {
       pairs: pairResults,
       rows: allRows,
       stats,
+      errors: statusHandler.errors,
+      warnings: statusHandler.warnings,
+      messages: statusHandler.messages.slice(-100),
     };
   } catch (err) {
     statusHandler.log('error', err.message);

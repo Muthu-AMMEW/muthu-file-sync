@@ -427,6 +427,20 @@ button, input, select, textarea {
   vertical-align: middle;
   display: inline-block;
 }
+.cfg-table td.col-status.clickable {
+  cursor: pointer;
+}
+.cfg-overdue {
+  color: var(--err-fg) !important;
+  font-weight: 600;
+}
+.cfg-notes-ico {
+  width: 13px;
+  height: 13px;
+  vertical-align: middle;
+  margin-left: 4px;
+  opacity: 0.85;
+}
 
 /* Configuration toolbar */
 .cfg-toolbar {
@@ -1310,6 +1324,12 @@ html[data-theme="dark"] .g-pane.side-missing {
   margin-top: 1px;
   flex-shrink: 0;
 }
+.g-path-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
 .g-path span {
   min-width: 0;
   white-space: normal;
@@ -1317,6 +1337,11 @@ html[data-theme="dark"] .g-pane.side-missing {
   word-break: break-word;
   line-height: 1.32;
 }
+/* [MFS-EXT:START mobile-portrait-vertical-size] Hidden on desktop; shown below filename on mobile portrait — DO NOT revert on FreeFileSync upgrade */
+.g-mobile-size {
+  display: none;
+}
+/* [MFS-EXT:END mobile-portrait-vertical-size] */
 .grid-rows-layer.no-wrap .g-path {
   align-items: center;
   overflow: hidden;
@@ -1840,6 +1865,33 @@ html[data-theme="dark"] .g-pane.side-missing {
   .g-date {
     display: none !important;
   }
+  /* [MFS-EXT:START mobile-portrait-vertical-size] Stack Size vertically underneath filename on mobile portrait — DO NOT revert to side column on FreeFileSync upgrade */
+  .hdr-size,
+  .g-size {
+    display: none !important;
+  }
+  .g-path {
+    border-right: none;
+  }
+  .g-mobile-size {
+    display: inline-block;
+    align-self: flex-start;
+    margin-top: 1px;
+    padding: 1px 4px;
+    margin-left: -4px;
+    font-size: 10.5px;
+    line-height: 1.25;
+    color: var(--fg-subtle);
+    font-variant-numeric: tabular-nums;
+    border-radius: 3px;
+    cursor: pointer;
+    user-select: none;
+  }
+  .g-mobile-size:active {
+    background: var(--bg-row-selected);
+    color: var(--fg-text);
+  }
+  /* [MFS-EXT:END mobile-portrait-vertical-size] */
   .grid-row,
   .grid-group-row {
     font-size: 11.5px;

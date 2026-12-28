@@ -3,7 +3,7 @@
 
 import { EventEmitter } from 'node:events';
 
-const MAX_SPEED_SAMPLES = 60;
+const MAX_SPEED_SAMPLES = 120;
 const MAX_MESSAGES = 500;
 
 export class StatusHandler extends EventEmitter {
@@ -27,11 +27,34 @@ export class StatusHandler extends EventEmitter {
     this.currentItem = '';
     this.statusText = 'Ready';
     this.speedBps = 0;
+    this.itemsPerSec = 0;
     this.etaSeconds = null;
     this.errors = 0;
     this.warnings = 0;
-    this.speedHistory = []; // [{ t, bps }]
-    this.messages = [];     // [{ time, level, text }]
+    this.speedHistory = [];    // [{ t, bps }]
+    this.progressHistory = []; // [{ t, elapsedMs, bytes, items, bps, ips }]
+    this.messages = [];        // [{ time, level, text }]
+  }
+
+  _recordSample() {
+    if (!this.startedAt) return;
+    const now = Date.now();
+    const elapsedMs = Math.max(0, now - this.startedAt);
+    const elapsedSec = Math.max(0.05, elapsedMs / 1000);
+    const bps = this.speedBps > 0 ? this.speedBps : Math.round(this.bytesProcessed / elapsedSec);
+    const ips = Math.round((this.itemsProcessed / elapsedSec) * 100) / 100;
+    this.itemsPerSec = ips;
+    this.progressHistory.push({
+      t: now,
+      elapsedMs,
+      bytes: this.bytesProcessed,
+      items: this.itemsProcessed,
+      bps,
+      ips,
+    });
+    if (this.progressHistory.length > MAX_SPEED_SAMPLES) {
+      this.progressHistory.shift();
+    }
   }
 
   start(phase, taskName = '') {
@@ -41,6 +64,7 @@ export class StatusHandler extends EventEmitter {
     this.taskName = taskName;
     this.startedAt = Date.now();
     this.statusText = phase === 'comparing' ? 'Comparing folders...' : 'Synchronizing...';
+    this.progressHistory.push({ t: this.startedAt, elapsedMs: 0, bytes: 0, items: 0, bps: 0, ips: 0 });
     this.emitUpdate();
   }
 
@@ -58,6 +82,9 @@ export class StatusHandler extends EventEmitter {
       if (this.speedHistory.length > MAX_SPEED_SAMPLES) {
         this.speedHistory.shift();
       }
+      this._recordSample();
+    } else if (itemsProcessed !== undefined || bytesProcessed !== undefined) {
+      this._recordSample();
     }
     if (etaSeconds !== undefined) this.etaSeconds = etaSeconds;
     this.emitUpdate();
@@ -80,6 +107,7 @@ export class StatusHandler extends EventEmitter {
   }
 
   finish(phase = 'done', statusText = 'Completed') {
+    this._recordSample();
     this.running = false;
     this.phase = this.cancelRequested ? 'cancelled' : phase;
     this.finishedAt = Date.now();
@@ -153,11 +181,13 @@ export class StatusHandler extends EventEmitter {
       currentItem: this.currentItem,
       statusText: this.statusText,
       speedBps: this.speedBps,
+      itemsPerSec: this.itemsPerSec,
       etaSeconds: this.etaSeconds,
       errors: this.errors,
       warnings: this.warnings,
       activeProcessCount: this.activeChildren.size,
       speedHistory: this.speedHistory.slice(-MAX_SPEED_SAMPLES),
+      progressHistory: this.progressHistory.slice(-MAX_SPEED_SAMPLES),
       recentMessages: this.messages.slice(-100),
     };
   }

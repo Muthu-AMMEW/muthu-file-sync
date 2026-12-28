@@ -468,7 +468,11 @@ async function handleApi(req, res, urlObj) {
       let existingSyncMeta = {};
       try {
         const prev = readProfile(body.name);
-        existingSyncMeta = { lastSyncTime: prev.lastSyncTime || null, lastSyncResult: prev.lastSyncResult || null };
+        existingSyncMeta = {
+          lastSyncTime: prev.lastSyncTime || null,
+          lastSyncResult: prev.lastSyncResult || null,
+          lastSyncStats: prev.lastSyncStats || null,
+        };
       } catch {
         // new profile
       }
@@ -616,6 +620,15 @@ async function handleApi(req, res, urlObj) {
             name: prev.name,
             lastSyncTime: new Date().toISOString(),
             lastSyncResult: result.summary?.result || null,
+            lastSyncStats: {
+              errors: result.summary?.errors ?? 0,
+              warnings: result.summary?.warnings ?? 0,
+              itemsProcessed: result.summary?.itemsProcessed ?? 0,
+              bytesProcessed: result.summary?.bytesProcessed ?? 0,
+              durationMs: result.summary?.durationMs ?? 0,
+              logFileName: result.logFile?.fileName || '',
+              logLocation: result.logFile?.location || '',
+            },
           });
         } catch {
           // non-fatal if profile was renamed/deleted during sync
@@ -644,6 +657,15 @@ async function handleApi(req, res, urlObj) {
             name: prev.name,
             lastSyncTime: new Date().toISOString(),
             lastSyncResult: result.summary?.result || null,
+            lastSyncStats: {
+              errors: result.summary?.errors ?? 0,
+              warnings: result.summary?.warnings ?? 0,
+              itemsProcessed: result.summary?.itemsProcessed ?? 0,
+              bytesProcessed: result.summary?.bytesProcessed ?? 0,
+              durationMs: result.summary?.durationMs ?? 0,
+              logFileName: result.logFile?.fileName || '',
+              logLocation: result.logFile?.location || '',
+            },
           });
         } catch {
           // non-fatal

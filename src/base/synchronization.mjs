@@ -315,6 +315,7 @@ export async function syncFromComparisonRows({
   const failSafeFileCopy = globalCfg.failSafeFileCopy !== false;
   const targetedRcloneArgs = buildTargetedRcloneArgs(mainCfg);
   const succeededRows = new Set();
+  const failedRows = new Set();
 
   statusHandler.update({
     itemsTotal: selectedRows.length,
@@ -463,6 +464,7 @@ export async function syncFromComparisonRows({
           await new Promise((r) => setTimeout(r, retryDelayMs));
         } else {
           errorCount++;
+          failedRows.add(row);
           log('error', `Failed "${row.relPath}" (${row.action}): ${err.message}`);
           if (!mainCfg.ignoreErrors) {
             fatalError = err;
@@ -608,7 +610,9 @@ export async function syncFromComparisonRows({
     pairs: pairs.map((p) => ({ left: p.folderPathPhraseLeft, right: p.folderPathPhraseRight })),
   };
 
-  return finalizeSync({ mainCfg, globalCfg, summary, entries, log });
+  const succeededRowIds = Array.from(succeededRows).map((r) => r.id).filter(Boolean);
+  const failedRowIds = Array.from(failedRows).map((r) => r.id).filter(Boolean);
+  return finalizeSync({ mainCfg, globalCfg, summary, entries, log, succeededRowIds, failedRowIds });
 }
 
 /**
@@ -716,10 +720,10 @@ export async function runNativeRcloneSync({
     pairs: pairs.map((p) => ({ left: p.folderPathPhraseLeft, right: p.folderPathPhraseRight })),
   };
 
-  return finalizeSync({ mainCfg, globalCfg, summary, entries, log });
+  return finalizeSync({ mainCfg, globalCfg, summary, entries, log, succeededRowIds: [], failedRowIds: [] });
 }
 
-async function finalizeSync({ mainCfg, globalCfg, summary, entries, log }) {
+async function finalizeSync({ mainCfg, globalCfg, summary, entries, log, succeededRowIds = [], failedRowIds = [] }) {
   // 1. Save log file (Local or Cloud)
   let logInfo = null;
   try {
@@ -769,8 +773,13 @@ async function finalizeSync({ mainCfg, globalCfg, summary, entries, log }) {
     summary.result === TaskResult.error ? 'error' : 'done';
   statusHandler.finish(finalPhase, summary.resultLabel);
 
+  const progressHistory = statusHandler.progressHistory.slice();
   return {
     summary,
+    entries: entries.slice(-500),
+    progressHistory,
+    succeededRowIds,
+    failedRowIds,
     logFile: logInfo ? { location: logInfo.location, fileName: logInfo.fileName, isCloud: logInfo.isCloud } : null,
     postSyncCommand: postCmdResult,
     emailNotification: emailResult,

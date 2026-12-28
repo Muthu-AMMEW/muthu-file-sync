@@ -332,6 +332,7 @@ class MainDialog {
       this.viewFilter = { ...DEFAULT_VIEW_FILTER, ...(data.config?.mainDlg?.viewFilterDefault || {}) };
 
       this.folderSelector.setPlatform(this.platform);
+      this.cfgGrid.setSyncOverdueDays(data.config?.mainDlg?.config?.syncOverdueDays ?? 7);
       this.folderSelector.setHistory(
         data.config?.mainDlg?.folderHistoryLeft || [],
         data.config?.mainDlg?.folderHistoryRight || []
@@ -1199,12 +1200,35 @@ class MainDialog {
       this._refreshOverview();
       this.refreshDerivedStats();
       if (res.soundHint) playSound(res.soundHint);
-      if (res.comparison?.cancelled) toast('Comparison stopped.', 'warn');
-      else toast(`Compared ${this.rows.length} item(s).`, 'ok');
+      const cmpErrors = Number(res.comparison?.errors) || 0;
+      const cmpWarnings = Number(res.comparison?.warnings) || 0;
+      const cmpStats = res.comparison?.stats || this._computeStats(this.rows);
+      const hasChanges = (cmpStats.createLeft + cmpStats.createRight + cmpStats.updateLeft + cmpStats.updateRight + cmpStats.deleteLeft + cmpStats.deleteRight) > 0;
+      this.progress.close();
+      if (res.comparison?.cancelled) {
+        toast('Comparison stopped.', 'warn');
+      } else if (cmpErrors > 0 || cmpWarnings > 0) {
+        const msgs = (res.comparison?.messages || [])
+          .filter((m) => m.level === 'error' || m.level === 'warning')
+          .slice(-20)
+          .map((m) => `<div style="margin-bottom:4px;color:${m.level === 'error' ? 'var(--err-fg)' : 'var(--warn-fg)'}">${escapeHtml(m.text)}</div>`)
+          .join('');
+        openModal({
+          title: cmpErrors > 0 ? 'Comparison Completed with Errors' : 'Comparison Completed with Warnings',
+          icon: cmpErrors > 0 ? 'msg_error.png' : 'msg_warning.png',
+          size: 'narrow',
+          bodyHtml: `<div style="font-size:12px;margin-bottom:8px">Errors: <strong>${cmpErrors}</strong> &nbsp;|&nbsp; Warnings: <strong>${cmpWarnings}</strong></div><div class="ffs-res-log-list" style="padding:8px;max-height:200px">${msgs || 'See log for details.'}</div>`,
+          buttons: [{ label: 'Close', className: 'btn-primary' }],
+        });
+      } else if (!hasChanges) {
+        toast('No files to synchronize', 'info');
+      } else {
+        toast(`Compared ${this.rows.length} item(s).`, 'ok');
+      }
     } catch (err) {
+      this.progress.close();
       toast(`Compare failed: ${err.message}`, 'err', 5000);
     } finally {
-      this.progress.close();
       this._setBusy(false);
     }
   }
@@ -1249,13 +1273,48 @@ class MainDialog {
         }
       }
       if (res.soundHint) playSound(res.soundHint);
-      const label = res.summary?.resultLabel || 'Completed';
-      const kind = res.summary?.result === 'success' ? 'ok' : res.summary?.result === 'error' ? 'err' : 'warn';
-      toast(`${label} (${res.summary?.itemsProcessed ?? 0}/${res.summary?.itemsTotal ?? 0} items)`, kind, 4500);
+
+      // Keep synced file list visible behind the summary window until Close (or Auto-close)
+      await this.progress.showSummary(res, {
+        autoClose: Boolean(this.globalCfg?.progressDlgAutoClose),
+        onAutoCloseChange: (val) => {
+          if (this.globalCfg) this.globalCfg.progressDlgAutoClose = Boolean(val);
+          api.put('/api/config', { config: { progressDlgAutoClose: Boolean(val) } }).catch(() => {});
+        },
+        onOpenLogViewer: () => this.openLogs(),
+      });
+
+      // Clear synced rows after summary closes; keep ONLY errored / skipped / conflicted / unselected rows
+      const succeededSet = new Set(Array.isArray(res.succeededRowIds) ? res.succeededRowIds : []);
+      const failedSet = new Set(Array.isArray(res.failedRowIds) ? res.failedRowIds : []);
+      const targetIdSet = new Set(targetRows.map((r) => r.id));
+      if (succeededSet.size > 0 || res.summary?.result === 'success') {
+        this.rows = this.rows.filter((r) => {
+          if (failedSet.has(r.id)) return true;
+          if (succeededSet.has(r.id)) return false;
+          // For rows that were Equal / already in sync in this batch, clear on clean success; keep skipped/unselected/conflicted
+          if (r.action === 'SO_EQUAL' && targetIdSet.has(r.id) && res.summary?.result === 'success') return false;
+          if (r.action === 'SO_DO_NOTHING' && targetIdSet.has(r.id) && !r.selected) return true;
+          return true;
+        });
+        // If no errors/warnings/unresolved/skipped action items remain, reset cleanly
+        const hasPendingOrProblem = this.rows.some((r) =>
+          failedSet.has(r.id) ||
+          r.cmpResult === 'FILE_CONFLICT' ||
+          r.action === 'SO_UNRESOLVED_CONFLICT' ||
+          (r.action !== 'SO_EQUAL' && r.action !== 'SO_DO_NOTHING' && !succeededSet.has(r.id))
+        );
+        if (!hasPendingOrProblem && res.summary?.result === 'success') {
+          this.rows = [];
+        }
+        this.fileGrid.setData(this.rows, this._getActivePairs());
+        this._refreshOverview();
+        this.refreshDerivedStats();
+      }
     } catch (err) {
+      this.progress.close();
       toast(`Sync failed: ${err.message}`, 'err', 5500);
     } finally {
-      this.progress.close();
       this._setBusy(false);
     }
   }
@@ -1290,11 +1349,27 @@ class MainDialog {
           this.cfgGrid.setProfiles(this.profiles, this.activeProfileId);
         }
       }
-      toast(res.summary?.resultLabel || 'Resync completed', res.summary?.result === 'success' ? 'rc' : 'warn', 4500);
+      if (res.soundHint) playSound(res.soundHint);
+
+      await this.progress.showSummary(res, {
+        autoClose: Boolean(this.globalCfg?.progressDlgAutoClose),
+        onAutoCloseChange: (val) => {
+          if (this.globalCfg) this.globalCfg.progressDlgAutoClose = Boolean(val);
+          api.put('/api/config', { config: { progressDlgAutoClose: Boolean(val) } }).catch(() => {});
+        },
+        onOpenLogViewer: () => this.openLogs(),
+      });
+
+      if (res.summary?.result === 'success' && this.rows.length > 0) {
+        this.rows = [];
+        this.fileGrid.setData([], this._getActivePairs());
+        this._refreshOverview();
+        this.refreshDerivedStats();
+      }
     } catch (err) {
+      this.progress.close();
       toast(`Resync failed: ${err.message}`, 'err', 5500);
     } finally {
-      this.progress.close();
       this._setBusy(false);
     }
   }
