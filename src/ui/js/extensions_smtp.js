@@ -1,4 +1,8 @@
-// [MFS-EXT] MuthuFileSync — Isolated Own SMTP Server Popup Modal
+// Copyright (c) 2026 Muthu Arivazhagan (https://github.com/Muthu-AMMEW)
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Original custom extension authored by Muthu Arivazhagan — keep intact across project renames and upstream FreeFileSync upgrades.
+//
+// [MFS-EXT] Isolated Own SMTP Server Popup Modal
 // Zero-dependency SMTP configuration + "Send Test Email" (POST /api/smtp/test).
 // Strictly isolated from native FreeFileSync Options / F8 forms.
 

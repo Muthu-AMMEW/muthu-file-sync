@@ -31,9 +31,9 @@ This program is distributed in the hope that it will be useful, **WITHOUT ANY WA
 ### 1. FreeFileSync 14.14 (Upstream UI/Logic Reference & Resources)
 - **Author / Copyright:** © Zenju — https://freefilesync.org/
 - **License:** GNU General Public License v3.0 (GPLv3) — see [LICENSE](LICENSE)
-- **Role in MuthuFileSync:** 1:1 UI structure, comparison/filter/sync/versioning logic reference, and `Resources/` visual/audio assets (`Icons.zip`, `Languages.zip`, `*.wav`).
+- **Role in MuthuFileSync:** 1:1 UI structure, comparison/filter/sync/versioning logic reference, and `resources/` visual/audio assets (`Icons.zip`, `Languages.zip`, `*.wav`).
 - **Modifications Notice:** MuthuFileSync re-implements the FreeFileSync 14.14 UI and core workflows as a zero-dependency Node.js ES Module + Vanilla HTML/CSS/JS web application with `rclone` multi-cloud support, Own SMTP Server notifications, Windows native folder picker integration, and Android (Termux) responsive viewport support.
-- **Upstream Terms & Assets Notice:** Upstream FreeFileSync `License.txt` notes that the official FreeFileSync Standard and Donation Editions are distributed for private use while commercial/government/non-private use requires the FreeFileSync Business Edition. FreeFileSync trademarks, logos, icons (`Resources/Icons.zip`), translation archives (`Resources/Languages.zip`), and notification sounds (`Resources/*.wav`) remain the copyright of Zenju / FreeFileSync.
+- **Upstream Terms & Assets Notice:** Upstream FreeFileSync `License.txt` notes that the official FreeFileSync Standard and Donation Editions are distributed for private use while commercial/government/non-private use requires the FreeFileSync Business Edition. FreeFileSync trademarks, logos, icons (`resources/Icons.zip`), translation archives (`resources/Languages.zip`), and notification sounds (`resources/*.wav`) remain the copyright of Zenju / FreeFileSync.
 
 ### 2. rclone (Multi-Cloud CLI Backend)
 - **Copyright:** Copyright © Nick Craig-Wood and contributors — https://rclone.org/ | https://github.com/rclone/rclone

@@ -1,4 +1,8 @@
-// MuthuFileSync — Zero-dependency SMTP client (node:net + node:tls)
+// Copyright (c) 2026 Muthu Arivazhagan (https://github.com/Muthu-AMMEW)
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Original custom extension authored by Muthu Arivazhagan — keep intact across project renames and upstream FreeFileSync upgrades.
+//
+// Zero-dependency SMTP client (node:net + node:tls)
 // Supports SMTPS (SSL/TLS), STARTTLS, AUTH PLAIN, AUTH LOGIN, HTML/Text MIME & Test Email.
 
 import net from 'node:net';

@@ -1,4 +1,8 @@
-// MuthuFileSync — Dynamic rclone cloud provider discovery & account setup
+// Copyright (c) 2026 Muthu Arivazhagan (https://github.com/Muthu-AMMEW)
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Original custom extension authored by Muthu Arivazhagan — keep intact across project renames and upstream FreeFileSync upgrades.
+//
+// Dynamic rclone cloud provider discovery & account setup
 // Supports Google Drive, SFTP, FTP, WebDAV, and ALL providers from `rclone config providers`.
 
 import { killChildProcess, rcloneConfigPaths, rcloneListRemotes, rcloneLsJson, rcloneRun } from './rclone.mjs';

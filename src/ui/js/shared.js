@@ -1,4 +1,5 @@
 // MuthuFileSync — Shared Frontend Helpers, API Client (X-MFS-Token), Modals, Context Menus & Toasts
+// Port & custom extensions ([MFS-EXT]) by Muthu Arivazhagan (https://github.com/Muthu-AMMEW) — GPL-3.0-or-later. Upstream UI/logic reference: FreeFileSync 14.14 (© Zenju).
 
 const TOKEN = typeof document !== 'undefined'
   ? (document.querySelector('meta[name="mfs-token"]')?.getAttribute('content') || '')

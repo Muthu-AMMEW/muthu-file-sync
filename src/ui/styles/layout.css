@@ -1,4 +1,5 @@
 /* MuthuFileSync — Main Window Layout (Desktop 1:1 FFS + Android Portrait/Landscape visualViewport fix) */
+/* Port & custom extensions ([MFS-EXT]) by Muthu Arivazhagan (https://github.com/Muthu-AMMEW) — GPL-3.0-or-later. Upstream UI/logic reference: FreeFileSync 14.14 (© Zenju). */
 
 *, *::before, *::after {
   box-sizing: border-box;

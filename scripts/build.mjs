@@ -1,5 +1,9 @@
-// MuthuFileSync — Clean portable distribution builder (Makefile equivalent)
-// Builds dist/Muthu File Sync/ copying only src/ and needed Resources/ assets.
+// Copyright (c) 2026 Muthu Arivazhagan (https://github.com/Muthu-AMMEW)
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Original custom extension authored by Muthu Arivazhagan — keep intact across project renames and upstream FreeFileSync upgrades.
+//
+// Clean portable distribution builder (Makefile equivalent)
+// Builds dist/Muthu File Sync/ copying only src/ and needed resources/ assets.
 // Excludes reference/, Gtk3Styles*.css, and cacert.pem.
 // Auto-generates MuthuFileSync.bat (Windows) and install-termux-shortcut.sh (Android/Termux).
 
@@ -11,7 +15,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const ROOT = path.resolve(__dirname, '..');
 const SRC_DIR = path.join(ROOT, 'src');
-const RESOURCES_DIR = path.join(ROOT, 'Resources');
+const RESOURCES_DIR = path.join(ROOT, 'resources');
 const DIST_ROOT = path.join(ROOT, 'dist', 'Muthu File Sync');
 
 const EXCLUDED_RESOURCES = new Set([
@@ -271,7 +275,7 @@ function build() {
   fs.mkdirSync(DIST_ROOT, { recursive: true });
 
   const srcCount = copyDirRecursive(SRC_DIR, path.join(DIST_ROOT, 'src'));
-  const resCount = copyResources(RESOURCES_DIR, path.join(DIST_ROOT, 'Resources'));
+  const resCount = copyResources(RESOURCES_DIR, path.join(DIST_ROOT, 'resources'));
 
   for (const docFile of ['LICENSE', 'NOTICE.md', 'README.md']) {
     const srcDoc = path.join(ROOT, docFile);

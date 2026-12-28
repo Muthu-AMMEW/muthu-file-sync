@@ -1,5 +1,6 @@
 // MuthuFileSync — Center TripleSplitter File Comparison Grid
 // Exact 1:1 port of FreeFileSync/Source/ui/file_grid.cpp + triple_splitter.cpp:
+// Port & custom extensions ([MFS-EXT]) by Muthu Arivazhagan (https://github.com/Muthu-AMMEW) — GPL-3.0-or-later. Upstream UI/logic reference: FreeFileSync 14.14 (© Zenju).
 //   Row Number Gutter | Left Rim (Relative path | [Date] | Size) | 10px Sash |
 //   Center (Checkbox | Difference | Action) | 10px Sash |
 //   Right Rim (Relative path | [Date] | Size)

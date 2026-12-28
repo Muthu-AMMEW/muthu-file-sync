@@ -1,5 +1,6 @@
 // MuthuFileSync — Portable config.json schema & profile manager
 // Mirrors FreeFileSync/Source/config.h + config.cpp + base/structures.h
+// Port & custom extensions ([MFS-EXT]) by Muthu Arivazhagan (https://github.com/Muthu-AMMEW) — GPL-3.0-or-later. Upstream UI/logic reference: FreeFileSync 14.14 (© Zenju).
 // All Donation/Business features unlocked (portable config, parallel ops, SMTP email).
 // Clean defaults: NO custom default folder pairs or forced archive folders.
 

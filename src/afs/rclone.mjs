@@ -1,4 +1,8 @@
-// MuthuFileSync — Multi-process rclone runner & cloud primitives
+// Copyright (c) 2026 Muthu Arivazhagan (https://github.com/Muthu-AMMEW)
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Original custom extension authored by Muthu Arivazhagan — keep intact across project renames and upstream FreeFileSync upgrades.
+//
+// Multi-process rclone runner & cloud primitives
 // Mirrors FreeFileSync/Source/afs/gdrive.cpp, sftp.cpp, ftp.cpp
 // Supports instant Cancel via activeChildren Set (taskkill /T /F on Windows, SIGTERM/SIGKILL on Android).
 

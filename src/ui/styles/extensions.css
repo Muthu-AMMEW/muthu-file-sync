@@ -1,4 +1,9 @@
-/* MuthuFileSync — Strictly Isolated Extensions Stylesheet
+/*
+ * Copyright (c) 2026 Muthu Arivazhagan (https://github.com/Muthu-AMMEW)
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ * Original custom extension authored by Muthu Arivazhagan — keep intact across project renames and upstream FreeFileSync upgrades.
+ *
+ * Strictly Isolated Extensions Stylesheet
  * All cyan [rclone] / [SMTP] visual distinction rules live here (loaded after modals.css)
  * so native FreeFileSync theme.css / layout.css / modals.css stay 1:1 pure.
  */

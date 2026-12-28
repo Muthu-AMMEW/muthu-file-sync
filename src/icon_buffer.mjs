@@ -1,6 +1,7 @@
-// MuthuFileSync — In-memory Resources/Icons.zip loader (node:zlib, zero disk extraction)
+// MuthuFileSync — In-memory resources/Icons.zip loader (node:zlib, zero disk extraction)
 // + .wav notification sound discovery + Android .nomedia creation
 // Mirrors FreeFileSync/Source/icon_buffer.cpp
+// Port & custom extensions ([MFS-EXT]) by Muthu Arivazhagan (https://github.com/Muthu-AMMEW) — GPL-3.0-or-later. Upstream UI/logic reference: FreeFileSync 14.14 (© Zenju).
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -88,7 +89,7 @@ export function ensureNoMedia() {
       fs.writeFileSync(NOMEDIA_PATH, '', 'utf8');
     }
   } catch {
-    // ignore read-only Resources/
+    // ignore read-only resources/
   }
 }
 

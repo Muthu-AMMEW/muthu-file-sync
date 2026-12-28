@@ -4,8 +4,8 @@ A **zero-dependency Node.js + Vanilla Web UI** 1:1 port modeled on **FreeFileSyn
 
 ## Quick Start — Source ZIP vs Portable Build
 Before installing, check which folder you downloaded or built:
-- **Portable build (`dist/Muthu File Sync/`):** Contains `src/`, required `Resources/`, `LICENSE`, `NOTICE.md`, `README.md`, `Logs/`, `Profiles/`, plus the auto-generated launchers **`MuthuFileSync.bat`** (Windows) and **`install-termux-shortcut.sh`** (Android/Termux).
-- **Raw source code ZIP (cloned/downloaded from GitHub):** Contains `src/`, `scripts/build.mjs`, `Resources/`, etc. It does **not** include `MuthuFileSync.bat` or `install-termux-shortcut.sh` — start it with `node src/application.mjs`, or run `node scripts/build.mjs` once to generate the clean portable `dist/Muthu File Sync/` folder.
+- **Portable build (`dist/Muthu File Sync/`):** Contains `src/`, required `resources/`, `LICENSE`, `NOTICE.md`, `README.md`, `Logs/`, `Profiles/`, plus the auto-generated launchers **`MuthuFileSync.bat`** (Windows) and **`install-termux-shortcut.sh`** (Android/Termux).
+- **Raw source code ZIP (cloned/downloaded from GitHub):** Contains `src/`, `scripts/build.mjs`, `resources/`, etc. It does **not** include `MuthuFileSync.bat` or `install-termux-shortcut.sh` — start it with `node src/application.mjs`, or run `node scripts/build.mjs` once to generate the clean portable `dist/Muthu File Sync/` folder.
 
 > **Note:** `rclone` is **optional** if you only want local-to-local folder sync. Install `rclone` whenever you want cloud storage (`Google Drive`, `SFTP`, `FTP`, OneDrive, Dropbox, MEGA, WebDAV, S3, etc.).
 
@@ -146,7 +146,7 @@ Android may stop Termux in the background during large uploads/downloads. Open *
   - `Local Storage & SD Card Access` (Android/Termux diagnostics).
   - `rclone Version & Config Paths Info`.
   - `Reset Global Settings to Default...` (resets `config.json` to factory defaults; `Keep saved Profiles/` and `Keep SMTP Email Server settings` are checked by default).
-- **Official Assets:** Reads `Resources/Icons.zip` directly into RAM via `node:zlib` (zero disk extraction) and auto-creates `Resources/.nomedia` to keep Android Gallery clean.
+- **Official Assets:** Reads `resources/Icons.zip` directly into RAM via `node:zlib` (zero disk extraction) and auto-creates `resources/.nomedia` to keep Android Gallery clean.
 
 ## Prerequisites
 - **Node.js 18+** (native ES Modules, zero `npm install` required) — [nodejs.org](https://nodejs.org/)
@@ -172,7 +172,7 @@ All `rclone`, `Own SMTP`, multi-cloud, Windows native picker, and Android viewpo
 ```bash
 node scripts/build.mjs
 ```
-Outputs a clean standalone folder at `dist/Muthu File Sync/` containing only `src/`, required `Resources/` assets (excluding `reference/`, `Gtk3Styles*.css`, and `cacert.pem`), `LICENSE`, `NOTICE.md`, `README.md`, `Logs/`, `Profiles/`, `MuthuFileSync.bat`, and `install-termux-shortcut.sh`.
+Outputs a clean standalone folder at `dist/Muthu File Sync/` containing only `src/`, required `resources/` assets (excluding `reference/`, `Gtk3Styles*.css`, and `cacert.pem`), `LICENSE`, `NOTICE.md`, `README.md`, `Logs/`, `Profiles/`, `MuthuFileSync.bat`, and `install-termux-shortcut.sh`.
 
 ## Author & Contact
 **Copyright © 2026 Muthu Arivazhagan** (`Full-Stack MERN Developer`)
@@ -190,7 +190,7 @@ Outputs a clean standalone folder at `dist/Muthu File Sync/` containing only `sr
 - **License:** [GNU General Public License v3.0 (GPLv3)](LICENSE) — distributed **without any warranty** (see Sections 15–16 of `LICENSE`).
 - **Third-Party Attribution & Legal Notices:** See [NOTICE.md](NOTICE.md).
 - **Direct / Runtime Credits:**
-  - **[FreeFileSync 14.14](https://freefilesync.org/)** — © Zenju (**GNU GPL v3.0**) — 1:1 UI/logic reference and `Resources/` assets (`Icons.zip`, `Languages.zip`, `*.wav`). MuthuFileSync is an independent, unofficial port (not affiliated with Zenju / FreeFileSync). Upstream `License.txt` notes Standard/Donation private use vs Business Edition commercial use.
+  - **[FreeFileSync 14.14](https://freefilesync.org/)** — © Zenju (**GNU GPL v3.0**) — 1:1 UI/logic reference and `resources/` assets (`Icons.zip`, `Languages.zip`, `*.wav`). MuthuFileSync is an independent, unofficial port (not affiliated with Zenju / FreeFileSync). Upstream `License.txt` notes Standard/Donation private use vs Business Edition commercial use.
   - **[rclone](https://rclone.org/)** — © Nick Craig-Wood and contributors (**MIT License**) — external multi-cloud CLI backend (installed separately, not bundled).
   - **[Node.js](https://nodejs.org/)** — © OpenJS Foundation and contributors (**MIT License**) — zero-dependency runtime.
 - **Upstream FreeFileSync Reference Notices (not linked at runtime):** `wxWidgets` (wxWindows Library Licence v3.1), `OpenSSL` (Apache 2.0), `curl` (curl License), `libssh2` (libssh2 License), `PuTTY` (PuTTY License) — full notices in [NOTICE.md](NOTICE.md).

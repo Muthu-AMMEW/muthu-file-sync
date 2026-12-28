@@ -1,5 +1,6 @@
 // MuthuFileSync — Main entry point & localhost HTTP API server
 // Mirrors FreeFileSync/Source/application.cpp
+// Port & custom extensions ([MFS-EXT]) by Muthu Arivazhagan (https://github.com/Muthu-AMMEW) — GPL-3.0-or-later. Upstream UI/logic reference: FreeFileSync 14.14 (© Zenju).
 // Security: binds strictly to 127.0.0.1 and requires per-session X-MFS-Token on all /api/* endpoints.
 
 import { exec } from 'node:child_process';
@@ -918,7 +919,7 @@ export function startServer(opts = {}) {
     const url = `http://${host}:${port}/`;
     console.log(`[${APP_NAME}] v${getVersionInfo().displayVersion}`);
     console.log(`[${APP_NAME}] Listening on ${url} (strictly 127.0.0.1)`);
-    console.log(`[${APP_NAME}] Loaded ${iconCount} icon entries into RAM from Resources/Icons.zip`);
+    console.log(`[${APP_NAME}] Loaded ${iconCount} icon entries into RAM from resources/Icons.zip`);
     console.log(`[${APP_NAME}] Found ${listSounds().length} notification sound(s)`);
     if (!noOpen) {
       const opened = openUrlInBrowser(url, { appMode });

@@ -1,5 +1,6 @@
 // MuthuFileSync — Main Window Controller
 // Mirrors FreeFileSync/Source/ui/main_dlg.cpp
+// Port & custom extensions ([MFS-EXT]) by Muthu Arivazhagan (https://github.com/Muthu-AMMEW) — GPL-3.0-or-later. Upstream UI/logic reference: FreeFileSync 14.14 (© Zenju).
 
 import {
   api,
@@ -1826,7 +1827,7 @@ class MainDialog {
           <div style="font-weight:700;color:var(--fg-text);margin-bottom:3px">License &amp; Open-Source Credits</div>
           <div>Licensed under <strong>GNU GPL v3.0</strong> &mdash; provided <strong>without any warranty</strong> (see <code>LICENSE</code> and <code>NOTICE.md</code>).</div>
           <ul style="margin:5px 0 4px;padding-left:18px">
-            <li><a href="https://freefilesync.org/" target="_blank" rel="noopener" style="color:inherit"><strong>FreeFileSync 14.14</strong></a> &copy; Zenju (GNU GPL v3.0) &mdash; UI/logic reference &amp; <code>Resources/</code> assets (unofficial independent port).</li>
+            <li><a href="https://freefilesync.org/" target="_blank" rel="noopener" style="color:inherit"><strong>FreeFileSync 14.14</strong></a> &copy; Zenju (GNU GPL v3.0) &mdash; UI/logic reference &amp; <code>resources/</code> assets (unofficial independent port).</li>
             <li><a href="https://rclone.org/" target="_blank" rel="noopener" style="color:inherit"><strong>rclone</strong></a> &copy; Nick Craig-Wood &amp; contributors (MIT) &mdash; external multi-cloud CLI backend (not bundled).</li>
             <li><a href="https://nodejs.org/" target="_blank" rel="noopener" style="color:inherit"><strong>Node.js</strong></a> &copy; OpenJS Foundation &amp; contributors (MIT) &mdash; runtime.</li>
           </ul>

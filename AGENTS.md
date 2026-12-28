@@ -19,7 +19,7 @@
   2. Identify the newest reference folder (`NEW_REF`, e.g., `FreeFileSync_14.15_Source`).
   3. Read `NEW_REF/Changelog.txt` (new entries since `BASE_FFS_VERSION`) and diff `PREV_REF/FreeFileSync/Source/` vs `NEW_REF/FreeFileSync/Source/` (focusing on `ui/`, `base/`, `config.h`, `config.cpp`, `application.cpp`, `log_file.cpp`).
   4. Present a concise change summary first, then port ONLY the relevant upstream UI/logic improvements into `src/` without breaking any `MuthuFileSync` customizations (`rclone` backend, cyan `[rclone]` menu/highlights, Own SMTP Email Server, Windows native folder picker, Android portrait/landscape viewport fix, unlocked Donation/Business features).
-  5. Sync updated assets (`Icons.zip`, `Languages.zip`, `*.wav`) from `NEW_REF/FreeFileSync/Build/Resources/` into root `Resources/` (skipping Linux-only `Gtk3Styles*.css` and `cacert.pem`).
+  5. Sync updated assets (`Icons.zip`, `Languages.zip`, `*.wav`) from `NEW_REF/FreeFileSync/Build/Resources/` into root `resources/` (skipping Linux-only `Gtk3Styles*.css` and `cacert.pem`).
   6. Update `BASE_FFS_VERSION` in `src/version.mjs` to match `NEW_REF`.
 - **STRICT READ-ONLY:** NEVER modify, rename, or delete anything inside `reference/`.
 
@@ -30,7 +30,11 @@
   - Parallel file operations (`1–32` mapped to `rclone --transfers` / `--checkers`) in F6 Comparison and Cloud Setup.
   - Portable `config.json` & `Logs/` storage beside `application.mjs`.
   - **Send email notification (Own SMTP Server):** Zero-dependency Node.js SMTP client (`node:net` / `node:tls`, supporting `STARTTLS`, `SMTPS`, `AUTH LOGIN`/`PLAIN`) exposed strictly via the cyan top **`Rclone`** menu (`SMTP Email Server Settings...` -> `src/ui/js/extensions_smtp.js`) with a `Send Test Email` check — NEVER inline inside `Tools -> Options`.
-- **Official Resources (`Resources/`):** Read `Resources/Icons.zip` into RAM using built-in `node:zlib` (never extract PNGs to disk; provide clean SVG fallback if missing). Serve `.wav` notification sounds from `Resources/` and auto-create `Resources/.nomedia` to keep Android Gallery clean.
+- **Official Resources (`resources/`):** Read `resources/Icons.zip` into RAM using built-in `node:zlib` (never extract PNGs to disk; provide clean SVG fallback if missing). Serve `.wav` notification sounds from `resources/` and auto-create `resources/.nomedia` to keep Android Gallery clean.
+- **Folder Naming Convention:**
+  - Repo, code, and internal asset folders stay **lowercase**: `src/`, `scripts/`, `docs/`, `reference/`, `resources/` (identical in repo and `dist/` — NO conditional dev-vs-dist path logic).
+  - User-facing runtime folders stay **PascalCase**: `Logs/`, `Profiles/`, `State/`, `Baselines/`, `Temp/`.
+  - `reference/` is strictly **read-only**; when syncing assets from a newer upstream `Build/Resources/`, always copy them into lowercase `resources/`.
 
 ## 4. Exact 1:1 File Naming (`ACTIVE_REF/FreeFileSync/Source/` -> `src/`)
 Map upstream C++ files to lowercase `src/` using `.mjs` for Node.js backend and `.js`/`.html`/`.css` for browser frontend:
@@ -55,7 +59,7 @@ Map upstream C++ files to lowercase `src/` using `.mjs` for Node.js backend and 
 - `src/base/smtp_client.mjs` (Zero-dependency Node.js `net`/`tls` SMTP sender + Test Email check)
 - `src/ui/index.html` + `src/ui/styles/` (`theme.css`, `layout.css`, `modals.css`, **`extensions.css`** [PROTECTED])
 - `src/ui/js/` (`shared.js`, `main_dlg.js`, `cfg_grid.js`, `tree_grid.js`, `file_grid.js`, `folder_selector.js`, `sync_cfg.js`, `cloud_setup.js`, `options_dlg.js`, `progress_indicator.js`, `log_panel.js`, **`extensions_rclone.js`** [PROTECTED], **`extensions_smtp.js`** [PROTECTED])
-- `scripts/build.mjs` (`Makefile` equivalent — builds clean `dist/Muthu File Sync/` without `reference/`, copying only needed `Resources/` assets, plus `MuthuFileSync.bat` & `install-termux-shortcut.sh`)
+- `scripts/build.mjs` (`Makefile` equivalent — builds clean `dist/Muthu File Sync/` without `reference/`, copying only needed `resources/` assets, plus `MuthuFileSync.bat` & `install-termux-shortcut.sh`)
 - **Strict Extension Isolation (UI & Code Separation):**
   - Keep ALL native FreeFileSync screens/dialogs 1:1 clean. NEVER mix custom features (`rclone` extras, `Own SMTP`, diagnostics, etc.) directly into native forms or tabs.
   - **UI:** Expose custom features ONLY via a dedicated menu/tab entry (e.g., top `Rclone` menu, `More Clouds` tab, or a single isolated button) that opens its **own separate popup modal** when clicked.
@@ -116,7 +120,7 @@ Always verify exact behavior against `ACTIVE_REF/FreeFileSync/Source/base/`:
    - **Options / Progress / Log:** `OptionsDlgGenerated`, `CompareProgressDlgGenerated`, `SyncProgressPanelGenerated`, `LogPanelGenerated` (`gui_generated.h/.cpp`, `small_dlgs.cpp`, `progress_indicator.cpp`, `log_panel.cpp`).
 2. **Strict `Icons.zip` Verification Rule (NO Guessed Icon Names):**
    - Extract exact icon names from `loadImage("...")` in C++ (e.g., `folder_selector.cpp` uses `cloud_small` -> `cloud_small.png`).
-   - Before finishing any UI task, run a Node check verifying every `/resources/icons/<name>.png` referenced in `src/ui/` exists in `Resources/Icons.zip` (zero unintended fallback SVGs).
+   - Before finishing any UI task, run a Node check verifying every `/resources/icons/<name>.png` referenced in `src/ui/` exists in `resources/Icons.zip` (zero unintended fallback SVGs).
 3. **Two-Layer Discipline (Native Base First, Extensions On Top):**
    - Build the native FreeFileSync 1:1 layer first without inventing extra toolbars, permanent Cancel buttons, extra grid headers, or custom menu text.
    - Layer MuthuFileSync extensions (`Rclone` top menu, `.rclone-ext` / `.rc-tag` controls, Own SMTP Server, unlocked parallel ops) cleanly on top.
@@ -125,6 +129,8 @@ Always verify exact behavior against `ACTIVE_REF/FreeFileSync/Source/base/`:
 - Re-audit every modified backend & UI file against the exact C++ references above, fix any mismatch immediately, verify `node --check` + zero browser console errors, and finish with a concise **Source-Verified Audit Checklist** citing the exact C++ files/classes/handlers verified.
 
 ## 8. Protected Extension Boundary & Upstream Upgrade Safety Matrix
+All standalone custom files listed in Section 8A and all `[MFS-EXT]` custom extensions covered by Sections 8B and 8D (cyan `Rclone` menu/tab, `More Clouds`, `Own SMTP`, human-readable size UX, Android viewport fix, etc.) are original work authored by **Muthu Arivazhagan** (`https://github.com/Muthu-AMMEW`, `GPL-3.0-or-later`). Preserve both the attribution headers/notes and the custom behaviors intact across any future project rename or upstream FreeFileSync merge.
+
 When a newer FreeFileSync version arrives in `reference/FreeFileSync_<NEW>_Source/`, use this matrix as the **hard protection contract** so NO `MuthuFileSync` customization is ever deleted or overwritten during diff/merge.
 
 ### A. Strictly Protected MFS-Only Files (DO NOT DELETE / DO NOT OVERWRITE)
@@ -161,7 +167,7 @@ Every inline custom block in native files is wrapped in `[MFS-EXT:START <name>]`
 1. **Check marker balance BEFORE and AFTER merging:** verify every `[MFS-EXT:START <name>]` under `src/` has a matching `[MFS-EXT:END <name>]` (0 orphaned/deleted markers).
 2. **Never copy `reference/` files into `dist/`**; never modify anything inside `reference/`.
 3. **Syntax check:** `node --check` on every `.js` and `.mjs` file under `src/`.
-4. **Icon check:** verify every `/resources/icons/*.png` referenced in `src/ui/` exists in `Resources/Icons.zip` (exact case-sensitive match).
+4. **Icon check:** verify every `/resources/icons/*.png` referenced in `src/ui/` exists in `resources/Icons.zip` (exact case-sensitive match).
 5. **Functional smoke checks (in `os.tmpdir()` sandbox, NEVER touching real user `config.json`/`Profiles/`/`State/`/`rclone.conf`):**
    - `New` → `F7 Filter` loads `defaultFilter` cleanly; `*.ffs_gui` & `*.ffs_batch` sync; `*.ffs_db`, `*.ffs_lock`, `*.ffs_tmp` hard-excluded.
    - `Access Online Storage (☁)`: native `Google Drive` tab stays clean when idle, `Add connection` opens `openGoogleDriveAddDialog()` (`client_id`/`client_secret`/`scope`), `More Clouds` lists `Google Drive` first + stays selected during async load (`userPickedTab`).

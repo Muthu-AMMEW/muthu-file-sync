@@ -1,5 +1,6 @@
 // MuthuFileSync — Strict 1:1 Access Online Storage Dialog & Cloud Folder Picker
 // Exact port of FreeFileSync/Source/ui/gui_generated.h/.cpp:
+// Port & custom extensions ([MFS-EXT]) by Muthu Arivazhagan (https://github.com/Muthu-AMMEW) — GPL-3.0-or-later. Upstream UI/logic reference: FreeFileSync 14.14 (© Zenju).
 //   - CloudSetupDlgGenerated (Google Drive, SFTP, FTP native tabs — ZERO clutter!)
 //   - AbstractFolderPickerGenerated (Cloud folder picker modal)
 // Plus strictly isolated 4th cyan tab "More Clouds" for all other rclone providers.

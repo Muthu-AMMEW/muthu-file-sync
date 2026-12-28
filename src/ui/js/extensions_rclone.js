@@ -1,4 +1,8 @@
-// [MFS-EXT] MuthuFileSync — Isolated rclone Extension Popups
+// Copyright (c) 2026 Muthu Arivazhagan (https://github.com/Muthu-AMMEW)
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Original custom extension authored by Muthu Arivazhagan — keep intact across project renames and upstream FreeFileSync upgrades.
+//
+// [MFS-EXT] Isolated rclone Extension Popups
 // Launched ONLY from the cyan top "Rclone" menu so native FreeFileSync dialogs stay 1:1 pure.
 
 import { api, escapeHtml, formatBytes, openModal, toast } from './shared.js';

@@ -1,4 +1,8 @@
-// MuthuFileSync — Native OS filesystem integration
+// Copyright (c) 2026 Muthu Arivazhagan (https://github.com/Muthu-AMMEW)
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Original custom extension authored by Muthu Arivazhagan — keep intact across project renames and upstream FreeFileSync upgrades.
+//
+// Native OS filesystem integration
 // Mirrors FreeFileSync/Source/afs/native.cpp
 // - Windows Native Folder Picker via PowerShell STA FolderBrowserDialog
 // - Windows OS Recycle Bin via PowerShell Microsoft.VisualBasic.FileIO

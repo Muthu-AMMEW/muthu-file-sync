@@ -1,5 +1,6 @@
 // MuthuFileSync — Portable paths & platform detection
 // Mirrors FreeFileSync/Source/ffs_paths.cpp
+// Port & custom extensions ([MFS-EXT]) by Muthu Arivazhagan (https://github.com/Muthu-AMMEW) — GPL-3.0-or-later. Upstream UI/logic reference: FreeFileSync 14.14 (© Zenju).
 
 import fs from 'node:fs';
 import os from 'node:os';
@@ -16,11 +17,11 @@ export const IS_ANDROID =
   fs.existsSync('/data/data/com.termux/files/usr');
 export const IS_TERMUX = Boolean(process.env.TERMUX_VERSION) || fs.existsSync('/data/data/com.termux/files/home');
 
-// Root folder containing src/, Resources/, config.json, Logs/
+// Root folder containing src/, resources/, config.json, Logs/
 export const SRC_DIR = __dirname;
 export const APP_ROOT = path.resolve(SRC_DIR, '..');
 export const UI_DIR = path.join(SRC_DIR, 'ui');
-export const RESOURCES_DIR = path.join(APP_ROOT, 'Resources');
+export const RESOURCES_DIR = path.join(APP_ROOT, 'resources');
 
 // Portable storage right beside application root (Donation/Business Edition feature unlocked)
 export const CONFIG_DIR = APP_ROOT;
@@ -52,7 +53,7 @@ export function ensureAppDirs() {
     try {
       fs.writeFileSync(NOMEDIA_PATH, '', 'utf8');
     } catch {
-      // Non-fatal if Resources/ is read-only
+      // Non-fatal if resources/ is read-only
     }
   }
 }
