@@ -58,19 +58,113 @@ setlocal
 title MuthuFileSync
 cd /d "%~dp0"
 
+set "HAS_WINGET=0"
+where winget >nul 2>nul
+if %ERRORLEVEL% EQU 0 set "HAS_WINGET=1"
+
+:CHECK_NODE
 where node >nul 2>nul
+if %ERRORLEVEL% EQU 0 goto CHECK_NODE_VER
+
+echo.
+echo [MuthuFileSync] Missing required dependency: Node.js 18+
+echo   Manual download: https://nodejs.org/
+if "%HAS_WINGET%"=="1" goto OFFER_NODE_INSTALL
+echo   Install Node.js 18+ and run MuthuFileSync.bat again.
+pause
+exit /b 1
+
+:OFFER_NODE_INSTALL
+choice /c YN /n /m "Install Node.js LTS via winget (OpenJS.NodeJS.LTS) now? [Y/N]: "
+if %ERRORLEVEL% NEQ 1 goto NODE_MISSING_EXIT
+echo [MuthuFileSync] Running: winget install --id OpenJS.NodeJS.LTS -e --source winget
+winget install --id OpenJS.NodeJS.LTS -e --source winget
 if %ERRORLEVEL% NEQ 0 (
-  echo [MuthuFileSync] Node.js is not installed or not in PATH.
-  echo Please install Node.js 18+ from https://nodejs.org/
+  echo [MuthuFileSync] winget installation failed or was cancelled.
+  echo   Manual download: https://nodejs.org/
   pause
   exit /b 1
 )
+where node >nul 2>nul
+if %ERRORLEVEL% NEQ 0 (
+  echo.
+  echo [MuthuFileSync] Node.js was installed. Please close this window and re-run MuthuFileSync.bat so PATH refreshes.
+  pause
+  exit /b 0
+)
+goto CHECK_NODE_VER
 
+:NODE_MISSING_EXIT
+echo [MuthuFileSync] Node.js 18+ is required to run MuthuFileSync.
+pause
+exit /b 1
+
+:CHECK_NODE_VER
+set "NODE_MAJOR=0"
+set "NODE_VER="
+for /f "delims=" %%v in ('node -v 2^>nul') do set "NODE_VER=%%v"
+for /f "tokens=1 delims=v." %%m in ("%NODE_VER%") do set "NODE_MAJOR=%%m"
+if %NODE_MAJOR% GEQ 18 goto CHECK_RCLONE
+
+echo.
+echo [MuthuFileSync] Node.js 18+ is required, found %NODE_VER%.
+echo   Manual download: https://nodejs.org/
+if "%HAS_WINGET%"=="1" goto OFFER_NODE_UPGRADE
+pause
+exit /b 1
+
+:OFFER_NODE_UPGRADE
+choice /c YN /n /m "Install/upgrade Node.js LTS via winget (OpenJS.NodeJS.LTS) now? [Y/N]: "
+if %ERRORLEVEL% NEQ 1 exit /b 1
+winget install --id OpenJS.NodeJS.LTS -e --source winget
+echo [MuthuFileSync] Please close this window and re-run MuthuFileSync.bat so PATH refreshes.
+pause
+exit /b 0
+
+:CHECK_RCLONE
+set "RCLONE_FOUND="
+where rclone >nul 2>nul
+if %ERRORLEVEL% EQU 0 set "RCLONE_FOUND=PATH"
+if not defined RCLONE_FOUND if exist "C:\\rclone\\rclone.exe" set "RCLONE_FOUND=C:\\rclone\\rclone.exe"
+if not defined RCLONE_FOUND if exist "%LOCALAPPDATA%\\rclone\\rclone.exe" set "RCLONE_FOUND=%LOCALAPPDATA%\\rclone\\rclone.exe"
+if defined RCLONE_FOUND goto START_APP
+
+echo.
+echo [MuthuFileSync] Optional cloud dependency not found: rclone
+echo   Checked: PATH, C:\\rclone\\rclone.exe, and %LOCALAPPDATA%\\rclone\\rclone.exe
+echo   Manual download: https://rclone.org/downloads/
+echo   (Place rclone.exe in C:\\rclone\\ or add its folder to PATH.)
+echo   Note: rclone is only needed for cloud storage; local-only sync works without it.
+if "%HAS_WINGET%"=="1" goto OFFER_RCLONE_INSTALL
+goto ASK_LOCAL_ONLY
+
+:OFFER_RCLONE_INSTALL
+choice /c YN /n /m "Install rclone via winget (Rclone.Rclone) now? [Y/N]: "
+if %ERRORLEVEL% NEQ 1 goto ASK_LOCAL_ONLY
+echo [MuthuFileSync] Running: winget install --id Rclone.Rclone -e --source winget
+winget install --id Rclone.Rclone -e --source winget
+if %ERRORLEVEL% NEQ 0 (
+  echo [MuthuFileSync] winget installation failed or was cancelled.
+  goto ASK_LOCAL_ONLY
+)
+where rclone >nul 2>nul
+if %ERRORLEVEL% EQU 0 goto START_APP
+if exist "C:\\rclone\\rclone.exe" goto START_APP
+if exist "%LOCALAPPDATA%\\rclone\\rclone.exe" goto START_APP
+echo [MuthuFileSync] rclone was installed. Close and re-run MuthuFileSync.bat if cloud remotes do not detect it immediately.
+goto ASK_LOCAL_ONLY
+
+:ASK_LOCAL_ONLY
+choice /c YN /n /m "Continue starting MuthuFileSync for local-only sync? [Y/N]: "
+if %ERRORLEVEL% NEQ 1 exit /b 0
+
+:START_APP
+echo.
 echo [MuthuFileSync] Starting server...
 node "src\\application.mjs" %*
 endlocal
 `;
-  fs.writeFileSync(path.join(distRoot, 'MuthuFileSync.bat'), bat.replace(/\n/g, '\r\n'), 'utf8');
+  fs.writeFileSync(path.join(distRoot, 'MuthuFileSync.bat'), bat.replace(/\r?\n/g, '\r\n'), 'utf8');
 }
 
 function writeTermuxInstaller(distRoot) {
@@ -80,6 +174,66 @@ set -e
 APP_DIR="$(cd "$(dirname "$0")" && pwd)"
 SHORTCUT_DIR="$HOME/.shortcuts"
 LAUNCHER="$SHORTCUT_DIR/MuthuFileSync"
+
+echo "[MuthuFileSync] Checking Termux environment..."
+
+MISSING_PKGS=""
+if ! command -v node >/dev/null 2>&1; then
+  echo "  [missing] Node.js 18+ (required) — pkg install nodejs"
+  MISSING_PKGS="$MISSING_PKGS nodejs"
+else
+  NODE_MAJOR="$(node -p "parseInt(process.versions.node, 10)" 2>/dev/null || echo 0)"
+  if [ "$NODE_MAJOR" -lt 18 ]; then
+    echo "  [outdated] Node.js $NODE_MAJOR found (18+ required) — pkg install nodejs"
+    MISSING_PKGS="$MISSING_PKGS nodejs"
+  else
+    echo "  [ok] Node.js $(node -v)"
+  fi
+fi
+
+if ! command -v rclone >/dev/null 2>&1; then
+  echo "  [missing] rclone (needed for cloud storage; optional for local-only sync) — pkg install rclone"
+  MISSING_PKGS="$MISSING_PKGS rclone"
+else
+  echo "  [ok] rclone found"
+fi
+
+if [ -n "$MISSING_PKGS" ]; then
+  MISSING_PKGS="\${MISSING_PKGS# }"
+  if command -v pkg >/dev/null 2>&1; then
+    read -r -p "Install missing package(s) [$MISSING_PKGS] via pkg now? [y/n]: " ANS_PKG
+    case "$ANS_PKG" in
+      y|Y|yes|YES)
+        pkg install -y $MISSING_PKGS
+        ;;
+      *)
+        echo "Skipped package install. You can install later with: pkg install $MISSING_PKGS"
+        ;;
+    esac
+  else
+    echo "Run in Termux: pkg install $MISSING_PKGS"
+    echo "Downloads: https://nodejs.org/  |  https://rclone.org/downloads/"
+  fi
+fi
+
+if [ -r /storage/emulated/0 ]; then
+  echo "  [ok] Internal Storage (/storage/emulated/0) is readable"
+else
+  echo "  [missing] Internal Storage (/storage/emulated/0) is not readable"
+  if command -v termux-setup-storage >/dev/null 2>&1; then
+    read -r -p "Run termux-setup-storage now to request Android Files permission? [y/n]: " ANS_ST
+    case "$ANS_ST" in
+      y|Y|yes|YES)
+        termux-setup-storage
+        ;;
+      *)
+        echo "Skipped. Run later when needed: termux-setup-storage"
+        ;;
+    esac
+  else
+    echo "Run in Termux: termux-setup-storage"
+  fi
+fi
 
 echo "[MuthuFileSync] Setting up Termux shortcut..."
 mkdir -p "$SHORTCUT_DIR"
@@ -93,11 +247,17 @@ EOF
 
 chmod +x "$LAUNCHER"
 echo "[MuthuFileSync] Created shortcut at: $LAUNCHER"
-echo "Ensure Node.js and rclone are installed: pkg install nodejs rclone"
-echo "To allow Internal Storage access, run: termux-setup-storage"
+echo ""
+echo "Termux:Widget note:"
+echo "  1. Install Termux:Widget from F-Droid: https://f-droid.org/packages/com.termux.widget/"
+echo "     (or GitHub: https://github.com/termux/termux-widget — match Termux's install source)."
+echo "  2. Add the Termux:Widget widget to your Android home screen."
+echo "  3. Tap 'MuthuFileSync' to launch in one tap."
+echo ""
+echo "To run directly in Termux: cd $ESCAPED_DIR && node src/application.mjs"
 `;
   const shPath = path.join(distRoot, 'install-termux-shortcut.sh');
-  fs.writeFileSync(shPath, sh, 'utf8');
+  fs.writeFileSync(shPath, sh.replace(/\r\n/g, '\n'), 'utf8');
   try {
     fs.chmodSync(shPath, 0o755);
   } catch {
@@ -113,7 +273,7 @@ function build() {
   const srcCount = copyDirRecursive(SRC_DIR, path.join(DIST_ROOT, 'src'));
   const resCount = copyResources(RESOURCES_DIR, path.join(DIST_ROOT, 'Resources'));
 
-  for (const docFile of ['LICENSE', 'NOTICE.md']) {
+  for (const docFile of ['LICENSE', 'NOTICE.md', 'README.md']) {
     const srcDoc = path.join(ROOT, docFile);
     if (fs.existsSync(srcDoc)) {
       fs.copyFileSync(srcDoc, path.join(DIST_ROOT, docFile));

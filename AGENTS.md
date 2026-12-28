@@ -145,7 +145,7 @@ Every inline custom block in native files is wrapped in `[MFS-EXT:START <name>]`
 | File | Protected Marker / Hook(s) |
 | --- | --- |
 | `src/ui/index.html` | `extensions-css`, `rclone-top-menu` (all 7 cyan menu items) |
-| `src/ui/js/main_dlg.js` | `ext-imports`, `rclone-menu-actions`, `rclone-resync`, `global-reset-handler`, `rclone-parallel-sync` |
+| `src/ui/js/main_dlg.js` | `ext-imports`, `env-setup-check` (startup missing-dependency Environment Setup Helper), `rclone-menu-actions`, `rclone-resync`, `global-reset-handler`, `rclone-parallel-sync` |
 | `src/ui/js/cloud_setup.js` | `gdrive-credentials-popup` (`openGoogleDriveAddDialog`), `gdrive-row-actions` (compact `⋮` / right-click / dblclick Edit & Reconnect), `oauth-wait-popup`, `more-clouds-tab`, `more-clouds-pane`, `more-clouds-handlers` (incl. Google Drive in BOTH tabs, Edit/Reconnect, `Show secret`, `userPickedTab` race guard) |
 | `src/ui/styles/modals.css` | `more-clouds-css`, `more-clouds-panel-css`, `oauth-log-css`, `more-clouds-mobile-css` |
 | `src/ui/js/shared.js` | `cloud-spec-helper` (`isCloudSpec`), `mobile-viewport-fix` (`syncViewportHeight` / `--app-h`) + `X-MFS-Token` API client |

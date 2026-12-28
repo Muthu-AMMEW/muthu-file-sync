@@ -171,8 +171,94 @@ html[data-theme="dark"] {
   font-size: 11px;
 }
 
+/* Environment Setup Helper & copyable setup commands */
+.ext-setup-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0 0 10px;
+}
+.ext-setup-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ext-setup-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-weight: 600;
+  font-size: 12.5px;
+}
+.ext-cmd-row {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+}
+.ext-cmd-code {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  padding: 5px 8px;
+  border: 1px solid var(--rc-bd);
+  border-radius: 4px;
+  background: var(--bg-input);
+  color: var(--fg-text);
+  font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", Menlo, monospace;
+  font-size: 11.5px;
+  overflow-x: auto;
+  white-space: nowrap;
+}
+.ext-copy-btn {
+  flex: 0 0 auto;
+  padding: 4px 10px;
+  border: 1px solid var(--rc-bd);
+  border-radius: 4px;
+  background: var(--rc-bg);
+  color: var(--rc-accent);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.ext-copy-btn:hover {
+  background: var(--rc-bg-hover);
+}
+.ext-link-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 2px;
+}
+.ext-link-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 8px;
+  border: 1px solid var(--rc-bd);
+  border-radius: 4px;
+  background: var(--bg-btn);
+  color: var(--rc-accent);
+  text-decoration: none;
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+.ext-link-pill:hover {
+  background: var(--rc-bg-hover);
+}
+.ext-setup-note {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--fg-muted);
+}
+
 @media (max-width: 720px) {
   .ext-form-grid {
     grid-template-columns: 1fr;
+  }
+  .ext-cmd-row {
+    flex-direction: column;
   }
 }

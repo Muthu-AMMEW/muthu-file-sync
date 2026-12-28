@@ -34,6 +34,7 @@ import {
   openStorageDiagnostics,
   openRcloneInfo,
   openResetGlobalConfigDialog,
+  maybeShowEnvSetupHelper,
 } from './extensions_rclone.js';
 import { openSmtpSettingsDialog } from './extensions_smtp.js';
 // [MFS-EXT:END ext-imports]
@@ -352,6 +353,9 @@ class MainDialog {
       this._updateVariantLabels();
       this.refreshDerivedStats();
       this._updateJobBadge();
+      // [MFS-EXT:START env-setup-check] Guided missing rclone / Android Internal Storage helper popup
+      maybeShowEnvSetupHelper({ rclone: data.rclone, platform: this.platform });
+      // [MFS-EXT:END env-setup-check]
     } catch (err) {
       toast(`Failed to initialize: ${err.message}`, 'err', 6000);
     }
@@ -469,7 +473,7 @@ class MainDialog {
       case 'rclone-resync': this.runRcloneResync(); break;
       case 'rclone-quota': openCloudQuotaDialog(); break;
       case 'rclone-storage-diag': openStorageDiagnostics(); break;
-      case 'rclone-info': openRcloneInfo(); break;
+      case 'rclone-info': openRcloneInfo(this.platform); break;
       case 'rclone-reset-config':
         openResetGlobalConfigDialog({ onReset: (res) => this._applyResetGlobalConfig(res) });
         break;

@@ -98,6 +98,214 @@ export function openRcloneSettingsDialog(mainCfg, { onSave } = {}) {
   });
 }
 
+const ENV_SETUP_HIDE_KEY = 'mfs_hide_env_setup_helper';
+
+const OFFICIAL_LINKS = Object.freeze({
+  rcloneDownloads: 'https://rclone.org/downloads/',
+  nodejs: 'https://nodejs.org/',
+  termuxFdroid: 'https://f-droid.org/packages/com.termux/',
+  termuxGithub: 'https://github.com/termux/termux-app',
+  termuxWidgetFdroid: 'https://f-droid.org/packages/com.termux.widget/',
+  termuxWidgetGithub: 'https://github.com/termux/termux-widget',
+});
+
+async function copyTextToClipboard(text) {
+  try {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // fallback below
+  }
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.left = '-9999px';
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand('copy');
+    ta.remove();
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
+function getRcloneInstallCommand(platform = {}) {
+  if (platform.isTermux || platform.isAndroid) return 'pkg install rclone';
+  if (platform.isWindows) return 'winget install --id Rclone.Rclone -e';
+  if (platform.os === 'darwin' || platform.platform === 'darwin') return 'brew install rclone';
+  return 'rclone version';
+}
+
+function buildCmdCopyRow(cmdText) {
+  const row = document.createElement('div');
+  row.className = 'ext-cmd-row';
+  const code = document.createElement('code');
+  code.className = 'ext-cmd-code';
+  code.textContent = cmdText;
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'ext-copy-btn';
+  btn.textContent = 'Copy';
+  btn.addEventListener('click', async () => {
+    const ok = await copyTextToClipboard(cmdText);
+    if (ok) {
+      btn.textContent = 'Copied!';
+      toast(`Copied: ${cmdText}`, 'rc', 2200);
+      setTimeout(() => { btn.textContent = 'Copy'; }, 1600);
+    } else {
+      toast('Could not copy automatically — please select and copy the command.', 'warn', 3500);
+    }
+  });
+  row.appendChild(code);
+  row.appendChild(btn);
+  return row;
+}
+
+function buildLinkRow(links = []) {
+  const wrap = document.createElement('div');
+  wrap.className = 'ext-link-row';
+  for (const l of links) {
+    const a = document.createElement('a');
+    a.className = 'ext-link-pill';
+    a.href = l.href;
+    a.target = '_blank';
+    a.rel = 'noopener';
+    a.textContent = l.label;
+    wrap.appendChild(a);
+  }
+  return wrap;
+}
+
+/**
+ * Startup Environment Setup Helper popup (strictly guided — NEVER runs auto-install over HTTP).
+ * Checks bootstrap rclone availability and, on Android/Termux, /api/fs/diagnostics Internal Storage read access.
+ */
+export async function maybeShowEnvSetupHelper({ rclone = {}, platform = {} } = {}) {
+  try {
+    if (localStorage.getItem(ENV_SETUP_HIDE_KEY) === '1') return false;
+  } catch {
+    // ignore storage errors
+  }
+
+  const missingRclone = rclone?.available === false;
+  let missingInternalStorage = false;
+
+  if (platform.isTermux || platform.isAndroid) {
+    try {
+      const { diagnostics } = await api.get('/api/fs/diagnostics');
+      const internal = (diagnostics?.checks || []).find((c) => c.path === '/storage/emulated/0');
+      if (internal && !internal.readable) {
+        missingInternalStorage = true;
+      }
+    } catch {
+      // ignore transient diagnostics errors during startup
+    }
+  }
+
+  if (!missingRclone && !missingInternalStorage) return false;
+  openEnvSetupHelperDialog({ missingRclone, missingInternalStorage, platform });
+  return true;
+}
+
+export function openEnvSetupHelperDialog({ missingRclone = false, missingInternalStorage = false, platform = {} } = {}) {
+  const isMobileAndroid = Boolean(platform.isTermux || platform.isAndroid);
+  const node = document.createElement('div');
+  node.className = 'ext-setup-list';
+
+  const intro = document.createElement('p');
+  intro.className = 'ext-setup-note';
+  intro.innerHTML = 'Some optional components are not ready yet. MuthuFileSync never runs auto-install commands from the browser — run the command manually in your terminal (or use the launcher <code>Y/N</code> prompt).';
+  node.appendChild(intro);
+
+  if (missingRclone) {
+    const card = document.createElement('div');
+    card.className = 'rclone-ext ext-setup-card';
+    card.innerHTML = `
+      <div class="ext-setup-head">
+        <span>Cloud backend missing: <code>rclone</code></span>
+        <span class="status-pill status-warn">Optional for local</span>
+      </div>
+      <p class="ext-setup-note">
+        Required for Google Drive, SFTP, FTP, and More Clouds. Local-to-local folder sync works without it.
+        ${platform.isWindows ? 'Manual zip: place <code>rclone.exe</code> in <code>C:\\rclone\\</code> or add it to <code>PATH</code>.' : ''}
+      </p>
+    `;
+    const rcloneCmd = getRcloneInstallCommand(platform);
+    if (rcloneCmd !== 'rclone version') {
+      card.appendChild(buildCmdCopyRow(rcloneCmd));
+    }
+    const links = [{ label: 'rclone Downloads', href: OFFICIAL_LINKS.rcloneDownloads }];
+    if (isMobileAndroid) {
+      links.push({ label: 'Termux (F-Droid)', href: OFFICIAL_LINKS.termuxFdroid });
+    }
+    card.appendChild(buildLinkRow(links));
+    node.appendChild(card);
+  }
+
+  if (missingInternalStorage) {
+    const card = document.createElement('div');
+    card.className = 'rclone-ext ext-setup-card';
+    card.innerHTML = `
+      <div class="ext-setup-head">
+        <span>Android Internal Storage: No Permission</span>
+        <span class="status-pill status-err">Permission needed</span>
+      </div>
+      <p class="ext-setup-note">
+        <code>/storage/emulated/0</code> is not readable yet. Run this command in Termux and tap <strong>Allow</strong> on Android&rsquo;s Files permission popup.
+      </p>
+    `;
+    card.appendChild(buildCmdCopyRow('termux-setup-storage'));
+    card.appendChild(buildLinkRow([
+      { label: 'Termux (F-Droid)', href: OFFICIAL_LINKS.termuxFdroid },
+      { label: 'Termux (GitHub)', href: OFFICIAL_LINKS.termuxGithub },
+      { label: 'Termux:Widget (F-Droid)', href: OFFICIAL_LINKS.termuxWidgetFdroid },
+    ]));
+    node.appendChild(card);
+  }
+
+  const hideLabel = document.createElement('label');
+  hideLabel.className = 'ffs-cs-chk';
+  hideLabel.style.marginTop = '2px';
+  const hideChk = document.createElement('input');
+  hideChk.type = 'checkbox';
+  hideChk.id = 'envSetupDontShowAgain';
+  hideLabel.appendChild(hideChk);
+  hideLabel.appendChild(document.createTextNode(" Don't show again"));
+  node.appendChild(hideLabel);
+
+  const persistHide = () => {
+    if (!hideChk.checked) return;
+    try {
+      localStorage.setItem(ENV_SETUP_HIDE_KEY, '1');
+    } catch {
+      // ignore storage errors
+    }
+  };
+
+  openModal({
+    title: 'Environment Setup Helper',
+    icon: 'msg_warning.png',
+    rclone: true,
+    size: 'narrow',
+    bodyNode: node,
+    buttons: [
+      {
+        label: 'Continue for local-only sync',
+        className: 'btn-primary',
+        onClick: (h) => {
+          persistHide();
+          h.close();
+        },
+      },
+    ],
+    onClose: persistHide,
+  });
+}
+
 /**
  * Check Cloud Quota (rclone about) popup modal.
  */
@@ -182,12 +390,30 @@ export async function openStorageDiagnostics() {
           </span>
         </td>
       </tr>`).join('');
-    node.innerHTML = `
+    const isMobileAndroid = Boolean(d.isTermux || d.isAndroid);
+    const body = document.createElement('div');
+    body.innerHTML = `
       <div class="rclone-ext" style="margin-bottom:10px">${escapeHtml(d.hint)}</div>
       <table class="kv-table">
         <tr><td>Platform</td><td><code>${escapeHtml(d.platform)} (${escapeHtml(d.arch)})${d.isTermux ? ' — Termux' : ''}</code></td></tr>
         ${rows}
       </table>`;
+    if (isMobileAndroid) {
+      const setup = document.createElement('div');
+      setup.className = 'rclone-ext ext-setup-card';
+      setup.style.marginTop = '10px';
+      setup.innerHTML = `<p class="ext-setup-note">Grant Android Files access in Termux:</p>`;
+      setup.appendChild(buildCmdCopyRow('termux-setup-storage'));
+      setup.appendChild(buildLinkRow([
+        { label: 'Termux (F-Droid)', href: OFFICIAL_LINKS.termuxFdroid },
+        { label: 'Termux (GitHub)', href: OFFICIAL_LINKS.termuxGithub },
+        { label: 'Termux:Widget (F-Droid)', href: OFFICIAL_LINKS.termuxWidgetFdroid },
+        { label: 'Termux:Widget (GitHub)', href: OFFICIAL_LINKS.termuxWidgetGithub },
+      ]));
+      body.appendChild(setup);
+    }
+    node.innerHTML = '';
+    node.appendChild(body);
   } catch (err) {
     node.innerHTML = `<div style="color:var(--err-fg)">${escapeHtml(err.message)}</div>`;
   }
@@ -196,7 +422,7 @@ export async function openStorageDiagnostics() {
 /**
  * rclone Version & Config Paths Info popup modal.
  */
-export async function openRcloneInfo() {
+export async function openRcloneInfo(platform = {}) {
   const node = document.createElement('div');
   node.innerHTML = `<div>Querying rclone...</div>`;
   openModal({
@@ -209,7 +435,8 @@ export async function openRcloneInfo() {
 
   try {
     const info = await api.get('/api/cloud/info');
-    node.innerHTML = `
+    const body = document.createElement('div');
+    body.innerHTML = `
       <table class="kv-table">
         <tr><td>Available</td><td><span class="status-pill ${info.version?.available ? 'status-ok' : 'status-err'}">${info.version?.available ? 'Yes' : 'Not Found'}</span></td></tr>
         <tr><td>Version</td><td><code>${escapeHtml(info.version?.version || 'N/A')}</code></td></tr>
@@ -218,6 +445,25 @@ export async function openRcloneInfo() {
         <tr><td>Cache dir</td><td><code>${escapeHtml(info.paths?.cacheDir || 'N/A')}</code></td></tr>
         <tr><td>Temp dir</td><td><code>${escapeHtml(info.paths?.tempDir || 'N/A')}</code></td></tr>
       </table>`;
+    const linksWrap = document.createElement('div');
+    linksWrap.className = 'rclone-ext ext-setup-card';
+    linksWrap.style.marginTop = '10px';
+    const cmd = getRcloneInstallCommand(platform);
+    linksWrap.innerHTML = `<p class="ext-setup-note">${info.version?.available ? 'Official downloads &amp; documentation:' : 'Install <code>rclone</code> manually to enable cloud storage:'}</p>`;
+    if (cmd !== 'rclone version') {
+      linksWrap.appendChild(buildCmdCopyRow(cmd));
+    }
+    const links = [
+      { label: 'rclone Downloads', href: OFFICIAL_LINKS.rcloneDownloads },
+      { label: 'Node.js Official', href: OFFICIAL_LINKS.nodejs },
+    ];
+    if (platform.isTermux || platform.isAndroid) {
+      links.push({ label: 'Termux (F-Droid)', href: OFFICIAL_LINKS.termuxFdroid });
+    }
+    linksWrap.appendChild(buildLinkRow(links));
+    body.appendChild(linksWrap);
+    node.innerHTML = '';
+    node.appendChild(body);
   } catch (err) {
     node.innerHTML = `<div style="color:var(--err-fg)">${escapeHtml(err.message)}</div>`;
   }
