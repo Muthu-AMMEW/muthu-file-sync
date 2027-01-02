@@ -1,4 +1,4 @@
-// MuthuFileSync — Log Viewer Modal (F4) supporting Local & Cloud logs
+// PearlFileSync — Log Viewer Modal (F4) supporting Local & Cloud logs
 // Uses GET /api/logs, GET /api/logs/read, and DELETE /api/logs/:name.
 
 import { api, confirmDialog, escapeHtml, formatBytes, formatDate, openModal, toast } from './shared.js';

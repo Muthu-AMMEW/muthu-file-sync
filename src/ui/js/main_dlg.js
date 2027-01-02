@@ -1,6 +1,6 @@
-// MuthuFileSync — Main Window Controller
+// PearlFileSync — Main Window Controller
 // Mirrors FreeFileSync/Source/ui/main_dlg.cpp
-// Port & custom extensions ([MFS-EXT]) by Muthu Arivazhagan (https://github.com/Muthu-AMMEW) — GPL-3.0-or-later. Upstream UI/logic reference: FreeFileSync 14.14 (© Zenju).
+// Port & custom extensions ([PFS-EXT]) by Muthu Arivazhagan (https://github.com/Muthu-AMMEW) — GPL-3.0-or-later. Upstream UI/logic reference: FreeFileSync 14.14 (© Zenju).
 
 import {
   api,
@@ -28,7 +28,7 @@ import { openLogViewer } from './log_panel.js';
 import { openCloudSetupDialog } from './cloud_setup.js';
 import { openSyncConfigDialog } from './sync_cfg.js';
 import { openOptionsDialog } from './options_dlg.js';
-// [MFS-EXT:START ext-imports] Strictly isolated rclone & SMTP popup modules — DO NOT DELETE/OVERWRITE during FreeFileSync upgrade
+// [PFS-EXT:START ext-imports] Strictly isolated rclone & SMTP popup modules — DO NOT DELETE/OVERWRITE during FreeFileSync upgrade
 import {
   openRcloneSettingsDialog,
   openCloudQuotaDialog,
@@ -38,7 +38,7 @@ import {
   maybeShowEnvSetupHelper,
 } from './extensions_rclone.js';
 import { openSmtpSettingsDialog } from './extensions_smtp.js';
-// [MFS-EXT:END ext-imports]
+// [PFS-EXT:END ext-imports]
 
 const DEFAULT_VIEW_FILTER = {
   equal: false,
@@ -177,7 +177,7 @@ class MainDialog {
 
   _loadPanelVisibility() {
     try {
-      const saved = JSON.parse(localStorage.getItem('mfs_panel_visibility') || 'null');
+      const saved = JSON.parse(localStorage.getItem('pfs_panel_visibility') || 'null');
       if (saved && typeof saved === 'object') {
         if (typeof saved.showConfig === 'boolean') this.showConfig = saved.showConfig;
         if (typeof saved.showOverview === 'boolean') this.showOverview = saved.showOverview;
@@ -189,7 +189,7 @@ class MainDialog {
 
   _savePanelVisibility() {
     try {
-      localStorage.setItem('mfs_panel_visibility', JSON.stringify({
+      localStorage.setItem('pfs_panel_visibility', JSON.stringify({
         showConfig: this.showConfig,
         showOverview: this.showOverview,
       }));
@@ -354,9 +354,9 @@ class MainDialog {
       this._updateVariantLabels();
       this.refreshDerivedStats();
       this._updateJobBadge();
-      // [MFS-EXT:START env-setup-check] Guided missing rclone / Android Internal Storage helper popup
+      // [PFS-EXT:START env-setup-check] Guided missing rclone / Android Internal Storage helper popup
       maybeShowEnvSetupHelper({ rclone: data.rclone, platform: this.platform });
-      // [MFS-EXT:END env-setup-check]
+      // [PFS-EXT:END env-setup-check]
     } catch (err) {
       toast(`Failed to initialize: ${err.message}`, 'err', 6000);
     }
@@ -459,7 +459,7 @@ class MainDialog {
       case 'reset-layout': this.resetLayout(); break;
       case 'help': this.openHelpModal(); break;
       case 'about': this.openAboutModal(); break;
-      // [MFS-EXT:START rclone-menu-actions] DO NOT DELETE/OVERWRITE during FreeFileSync upgrade
+      // [PFS-EXT:START rclone-menu-actions] DO NOT DELETE/OVERWRITE during FreeFileSync upgrade
       case 'rclone-settings':
         openRcloneSettingsDialog(this.mainCfg, {
           onSave: (cfg) => {
@@ -478,7 +478,7 @@ class MainDialog {
       case 'rclone-reset-config':
         openResetGlobalConfigDialog({ onReset: (res) => this._applyResetGlobalConfig(res) });
         break;
-      // [MFS-EXT:END rclone-menu-actions]
+      // [PFS-EXT:END rclone-menu-actions]
     }
   }
 
@@ -1099,7 +1099,7 @@ class MainDialog {
     }
   }
 
-  // [MFS-EXT:START global-reset-handler] DO NOT DELETE/OVERWRITE during FreeFileSync upgrade
+  // [PFS-EXT:START global-reset-handler] DO NOT DELETE/OVERWRITE during FreeFileSync upgrade
   _applyResetGlobalConfig(res) {
     this.globalCfg = res?.config || this.globalCfg;
     this.profiles = Array.isArray(res?.profiles) ? res.profiles : [];
@@ -1133,7 +1133,7 @@ class MainDialog {
     this._updateJobBadge();
     this.refreshDerivedStats();
   }
-  // [MFS-EXT:END global-reset-handler]
+  // [PFS-EXT:END global-reset-handler]
 
   async deleteProfile(p) {
     const ok = await confirmDialog({
@@ -1267,7 +1267,7 @@ class MainDialog {
       const res = await api.post('/api/sync', {
         mainCfg: this.mainCfg,
         rows: targetRows,
-        jobName: this.activeProfileName || 'MuthuFileSync',
+        jobName: this.activeProfileName || 'PearlFileSync',
         profileId: this.activeProfileId || '',
       });
       if (this.activeProfileId) {
@@ -1324,7 +1324,7 @@ class MainDialog {
     }
   }
 
-  // [MFS-EXT:START rclone-resync] DO NOT DELETE/OVERWRITE during FreeFileSync upgrade
+  // [PFS-EXT:START rclone-resync] DO NOT DELETE/OVERWRITE during FreeFileSync upgrade
   async runRcloneResync() {
     if (this.busy) return;
     const left = this.mainCfg?.firstPair?.folderPathPhraseLeft?.trim();
@@ -1378,7 +1378,7 @@ class MainDialog {
       this._setBusy(false);
     }
   }
-  // [MFS-EXT:END rclone-resync]
+  // [PFS-EXT:END rclone-resync]
 
   // -------------------------------------------------------------------------
   // Footer: Select View Dynamic Buttons + Static 7-Column Statistics Panel
@@ -1582,7 +1582,7 @@ class MainDialog {
     const blob = new Blob([lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `${(this.activeProfileName || 'MuthuFileSync').replace(/[^a-zA-Z0-9_-]/g, '_')}_comparison.csv`;
+    a.download = `${(this.activeProfileName || 'PearlFileSync').replace(/[^a-zA-Z0-9_-]/g, '_')}_comparison.csv`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     toast('Exported CSV file list.', 'ok');
@@ -1719,7 +1719,7 @@ class MainDialog {
   // -------------------------------------------------------------------------
   openHelpModal() {
     openModal({
-      title: 'MuthuFileSync — Keyboard Shortcuts',
+      title: 'PearlFileSync — Keyboard Shortcuts',
       icon: 'help.png',
       bodyHtml: `
         <table class="kv-table">
@@ -1730,7 +1730,7 @@ class MainDialog {
           <tr><td><code>F11</code></td><td>Toggle Difference / Action view</td></tr>
           <tr><td><code>Ctrl+F</code></td><td>Find files in comparison grid</td></tr>
           <tr><td><code>Ctrl+N</code> / <code>Ctrl+O</code> / <code>Ctrl+S</code></td><td>New / Open / Save configuration profile</td></tr>
-          <tr><td><code>Shift+F1</code></td><td>About MuthuFileSync</td></tr>
+          <tr><td><code>Shift+F1</code></td><td>About PearlFileSync</td></tr>
         </table>`,
       buttons: [{ label: 'Close', className: 'btn-primary' }],
     });
@@ -1791,8 +1791,8 @@ class MainDialog {
     const linkStyle = 'display:inline-flex;align-items:center;padding:3px 8px;border:1px solid var(--border);border-radius:4px;background:var(--bg-btn);color:var(--fg-text);text-decoration:none;font-size:11.5px;white-space:nowrap;';
     const links = [
       { label: 'GitHub', href: 'https://github.com/Muthu-AMMEW' },
-      { label: 'Repository', href: 'https://github.com/Muthu-AMMEW/muthu-file-sync' },
-      { label: 'GitHub Issues', href: 'https://github.com/Muthu-AMMEW/muthu-file-sync/issues' },
+      { label: 'Repository', href: 'https://github.com/Muthu-AMMEW/pearl-file-sync' },
+      { label: 'GitHub Issues', href: 'https://github.com/Muthu-AMMEW/pearl-file-sync/issues' },
       { label: 'LinkedIn', href: 'https://www.linkedin.com/in/Muthu-AMMEW' },
       { label: 'Facebook', href: 'https://fb.me/Muthu.AMMEW' },
       { label: 'Telegram', href: 'https://t.me/MuthuAMMEW' },
@@ -1803,13 +1803,13 @@ class MainDialog {
       .map((l) => `<a href="${escapeHtml(l.href)}" target="_blank" rel="noopener" style="${linkStyle}">${escapeHtml(l.label)}</a>`)
       .join('');
     openModal({
-      title: 'About MuthuFileSync',
+      title: 'About PearlFileSync',
       icon: 'about.png',
       size: 'narrow',
       bodyHtml: `
         <div style="text-align:center;padding:6px 0 8px">
           <img src="${iconUrl('FreeFileSync.png')}" alt="" style="width:52px;height:52px;margin-bottom:6px">
-          <h2 style="margin:0 0 4px;font-size:19px">MuthuFileSync</h2>
+          <h2 style="margin:0 0 4px;font-size:19px">PearlFileSync</h2>
           <div style="color:var(--fg-muted);font-size:12.5px;margin-bottom:8px">
             Version <strong>${escapeHtml(this.version.appVersion || '1.0.0')}</strong> (Base FreeFileSync <strong>${escapeHtml(this.version.baseFfsVersion || '14.14')}</strong>)
           </div>
@@ -1866,7 +1866,7 @@ class MainDialog {
 
     this.onPairPathChange(pairIdx, side, res.spec);
     if (res.parallelOps && res.parallelOps >= 1 && res.parallelOps <= 32) {
-      // [MFS-EXT:START rclone-parallel-sync] Map Cloud Setup parallel ops to rcloneTransfers + deviceParallelOps
+      // [PFS-EXT:START rclone-parallel-sync] Map Cloud Setup parallel ops to rcloneTransfers + deviceParallelOps
       this.mainCfg.rcloneTransfers = res.parallelOps;
       const remoteName = res.spec.includes(':') ? res.spec.slice(0, res.spec.indexOf(':')).toLowerCase() : '';
       if (remoteName) {
@@ -1875,7 +1875,7 @@ class MainDialog {
         else delete this.mainCfg.deviceParallelOps[`remote:${remoteName}`];
       }
       this.isDirty = true;
-      // [MFS-EXT:END rclone-parallel-sync]
+      // [PFS-EXT:END rclone-parallel-sync]
     }
     this.folderSelector.render(this.mainCfg);
     this.persistActiveConfig();
@@ -1900,6 +1900,6 @@ class MainDialog {
 
 window.addEventListener('DOMContentLoaded', () => {
   const app = new MainDialog();
-  window.__mfsApp = app;
+  window.__pfsApp = app;
   app.init();
 });

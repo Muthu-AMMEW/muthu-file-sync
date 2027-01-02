@@ -9,7 +9,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync, spawn } from 'node:child_process';
-import { IS_WINDOWS, getDefaultRcloneConfigPath } from '../mfs_paths.mjs';
+import { IS_WINDOWS, getDefaultRcloneConfigPath } from '../pfs_paths.mjs';
 import { safeJsonParse, stripAnsi } from '../base_tools.mjs';
 import { statusHandler } from '../status_handler.mjs';
 

@@ -1,6 +1,6 @@
-// MuthuFileSync — Portable paths & platform detection
+// PearlFileSync — Portable paths & platform detection
 // Mirrors FreeFileSync/Source/ffs_paths.cpp
-// Port & custom extensions ([MFS-EXT]) by Muthu Arivazhagan (https://github.com/Muthu-AMMEW) — GPL-3.0-or-later. Upstream UI/logic reference: FreeFileSync 14.14 (© Zenju).
+// Port & custom extensions ([PFS-EXT]) by Muthu Arivazhagan (https://github.com/Muthu-AMMEW) — GPL-3.0-or-later. Upstream UI/logic reference: FreeFileSync 14.14 (© Zenju).
 
 import fs from 'node:fs';
 import os from 'node:os';

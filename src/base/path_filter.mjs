@@ -1,4 +1,4 @@
-// MuthuFileSync — F7 Path & soft filter engine -> JS matcher + rclone filter args
+// PearlFileSync — F7 Path & soft filter engine -> JS matcher + rclone filter args
 // Mirrors FreeFileSync/Source/base/path_filter.cpp
 
 import {

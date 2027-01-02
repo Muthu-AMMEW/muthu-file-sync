@@ -1,4 +1,4 @@
-// MuthuFileSync — Live Scan/Sync Progress & 1:1 Post-Sync Summary Modal
+// PearlFileSync — Live Scan/Sync Progress & 1:1 Post-Sync Summary Modal
 // Mirrors FreeFileSync/Source/ui/progress_indicator.cpp (SyncProgressPanelGenerated):
 // - While running: live progress bar, speed graph, items/bytes/elapsed, Stop / Cancel
 // - After sync/resync completes: stays open until Close (unless Auto-close is checked),

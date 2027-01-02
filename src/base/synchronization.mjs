@@ -1,4 +1,4 @@
-// MuthuFileSync — Full Synchronization Engine
+// PearlFileSync — Full Synchronization Engine
 // Mirrors FreeFileSync/Source/base/synchronization.cpp
 // - Targeted per-file sync (uses comparison rows, versioning & OS Recycle Bin)
 // - Native rclone mode (bisync / sync / copy + First Sync --resync baseline)
@@ -267,7 +267,7 @@ export async function syncFromComparisonRows({
   mainCfg,
   globalCfg = {},
   rows = [],
-  jobName = 'MuthuFileSync',
+  jobName = 'PearlFileSync',
   ignoreSafetyLock = false,
 }) {
   const startedAt = Date.now();
@@ -623,7 +623,7 @@ export async function runNativeRcloneSync({
   globalCfg = {},
   resync = false,
   dryRun = false,
-  jobName = resync ? 'First Sync / Resync Baseline' : 'MuthuFileSync (rclone)',
+  jobName = resync ? 'First Sync / Resync Baseline' : 'PearlFileSync (rclone)',
 }) {
   const startedAt = Date.now();
   const pairs = [mainCfg.firstPair, ...(mainCfg.additionalPairs || [])]
@@ -757,7 +757,7 @@ async function finalizeSync({ mainCfg, globalCfg, summary, entries, log, succeed
       statusHandler.update({ phase: 'emailing', statusText: `Sending email notification to ${targetEmail}...` });
       emailResult = await sendEmail(globalCfg.smtp, {
         to: targetEmail,
-        subject: `[MuthuFileSync] ${summary.jobName} — ${summary.resultLabel}`,
+        subject: `[PearlFileSync] ${summary.jobName} — ${summary.resultLabel}`,
         text: `${summary.jobName}: ${summary.resultLabel}\nItems: ${summary.itemsProcessed}/${summary.itemsTotal}\nErrors: ${summary.errors}, Warnings: ${summary.warnings}`,
         html: globalCfg.logFormat === 'text' ? null : logInfo?.content,
       });

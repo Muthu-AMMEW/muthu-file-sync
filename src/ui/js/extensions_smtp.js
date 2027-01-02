@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Original custom extension authored by Muthu Arivazhagan — keep intact across project renames and upstream FreeFileSync upgrades.
 //
-// [MFS-EXT] Isolated Own SMTP Server Popup Modal
+// [PFS-EXT] Isolated Own SMTP Server Popup Modal
 // Zero-dependency SMTP configuration + "Send Test Email" (POST /api/smtp/test).
 // Strictly isolated from native FreeFileSync Options / F8 forms.
 
@@ -18,7 +18,7 @@ export function openSmtpSettingsDialog(globalCfg, { onSave } = {}) {
     username: '',
     password: '',
     fromAddress: '',
-    fromName: 'MuthuFileSync',
+    fromName: 'PearlFileSync',
     defaultTo: '',
     rejectUnauthorized: true,
     timeoutMs: 15000,
@@ -107,7 +107,7 @@ export function openSmtpSettingsDialog(globalCfg, { onSave } = {}) {
     username: node.querySelector('#smtpUser').value.trim(),
     password: node.querySelector('#smtpPass').value,
     fromAddress: node.querySelector('#smtpFrom').value.trim(),
-    fromName: node.querySelector('#smtpFromName').value.trim() || 'MuthuFileSync',
+    fromName: node.querySelector('#smtpFromName').value.trim() || 'PearlFileSync',
     defaultTo: node.querySelector('#smtpDefaultTo').value.trim(),
     rejectUnauthorized: node.querySelector('#smtpVerifyTls').checked,
     timeoutMs: Math.max(1000, Math.min(120000, parseInt(node.querySelector('#smtpTimeout').value, 10) || 15000)),

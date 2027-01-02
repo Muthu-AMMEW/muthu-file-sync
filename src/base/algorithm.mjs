@@ -1,4 +1,4 @@
-// MuthuFileSync — Sync direction algorithm & comparison/action statistics
+// PearlFileSync — Sync direction algorithm & comparison/action statistics
 // Mirrors FreeFileSync/Source/base/algorithm.cpp + base/structures.cpp
 
 import {

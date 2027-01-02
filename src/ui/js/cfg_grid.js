@@ -1,4 +1,4 @@
-// MuthuFileSync — Left Sidebar Configuration Panel (Saved Profiles)
+// PearlFileSync — Left Sidebar Configuration Panel (Saved Profiles)
 // Mirrors FreeFileSync/Source/ui/cfg_grid.cpp + MainDialog::onCfgGridContext
 // Includes: relative "Last sync" (HH:MM today / N days), overdue red highlight,
 // notes icon & tooltip, rich Log column tooltip, and clickable Log status icon.

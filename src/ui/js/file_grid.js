@@ -1,6 +1,6 @@
-// MuthuFileSync — Center TripleSplitter File Comparison Grid
+// PearlFileSync — Center TripleSplitter File Comparison Grid
 // Exact 1:1 port of FreeFileSync/Source/ui/file_grid.cpp + triple_splitter.cpp:
-// Port & custom extensions ([MFS-EXT]) by Muthu Arivazhagan (https://github.com/Muthu-AMMEW) — GPL-3.0-or-later. Upstream UI/logic reference: FreeFileSync 14.14 (© Zenju).
+// Port & custom extensions ([PFS-EXT]) by Muthu Arivazhagan (https://github.com/Muthu-AMMEW) — GPL-3.0-or-later. Upstream UI/logic reference: FreeFileSync 14.14 (© Zenju).
 //   Row Number Gutter | Left Rim (Relative path | [Date] | Size) | 10px Sash |
 //   Center (Checkbox | Difference | Action) | 10px Sash |
 //   Right Rim (Relative path | [Date] | Size)
@@ -489,12 +489,12 @@ export class FileGrid {
     const canCheck = !row.excluded && row.action !== 'SO_EQUAL';
     const isDiffView = this.viewMode === 'diff';
 
-    // [MFS-EXT:START human-size-display] Compact KB/MB/GB in Size column (numeric sorting preserved) — DO NOT revert to raw bytes on FreeFileSync upgrade
+    // [PFS-EXT:START human-size-display] Compact KB/MB/GB in Size column (numeric sorting preserved) — DO NOT revert to raw bytes on FreeFileSync upgrade
     const leftSizeTxt = row.left ? (row.isDir ? '' : row.isSymlink ? '<Symlink>' : formatBytes(row.left.size)) : '';
     const rightSizeTxt = row.right ? (row.isDir ? '' : row.isSymlink ? '<Symlink>' : formatBytes(row.right.size)) : '';
-    // [MFS-EXT:END human-size-display]
+    // [PFS-EXT:END human-size-display]
 
-    // [MFS-EXT:START grid-tooltip-and-tap] Exact bytes/path/date hover tooltip + Mobile single-tap Size details popup — DO NOT remove on FreeFileSync upgrade
+    // [PFS-EXT:START grid-tooltip-and-tap] Exact bytes/path/date hover tooltip + Mobile single-tap Size details popup — DO NOT remove on FreeFileSync upgrade
     const pair = this.pairs[row.pairIndex] || {};
     const buildSideDetails = (side) => {
       const root = side === 'right' ? pair.folderPathPhraseRight : pair.folderPathPhraseLeft;
@@ -536,7 +536,7 @@ export class FileGrid {
         icon: row.isDir ? 'root_folder.png' : 'data.png',
         size: 'narrow',
         bodyHtml: `
-          <div class="mfs-item-detail-box">
+          <div class="pfs-item-detail-box">
             <table class="kv-table">
               <tr><td>Full path</td><td><code>${escapeHtml(det.fullPath)}</code></td></tr>
               ${det.status === 'missing'
@@ -557,7 +557,7 @@ export class FileGrid {
 
     const mobileLeftSizeHtml = row.left && !row.isDir ? `<div class="g-mobile-size" data-side="left">${escapeHtml(leftSizeTxt)}</div>` : '';
     const mobileRightSizeHtml = row.right && !row.isDir ? `<div class="g-mobile-size" data-side="right">${escapeHtml(rightSizeTxt)}</div>` : '';
-    // [MFS-EXT:END grid-tooltip-and-tap]
+    // [PFS-EXT:END grid-tooltip-and-tap]
 
     div.innerHTML = `
       <div class="g-rownum">${item.rowIndex}</div>
@@ -580,7 +580,7 @@ export class FileGrid {
       </div>
     `;
 
-    // [MFS-EXT:START grid-tooltip-and-tap] Single-tap Size opens details popup (no long-press context-menu conflict)
+    // [PFS-EXT:START grid-tooltip-and-tap] Single-tap Size opens details popup (no long-press context-menu conflict)
     div.querySelectorAll('.g-mobile-size, .g-size').forEach((sizeEl) => {
       sizeEl.addEventListener('click', (e) => {
         if (window.innerWidth > 720 && sizeEl.classList.contains('g-size')) return;
@@ -591,7 +591,7 @@ export class FileGrid {
         showDetailsPopup(side);
       });
     });
-    // [MFS-EXT:END grid-tooltip-and-tap]
+    // [PFS-EXT:END grid-tooltip-and-tap]
 
     const chk = div.querySelector('.action-chk');
     if (chk) {

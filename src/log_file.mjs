@@ -1,16 +1,16 @@
-// MuthuFileSync — Local & Cloud HTML/Text log writer, reader & max-age cleanup
+// PearlFileSync — Local & Cloud HTML/Text log writer, reader & max-age cleanup
 // Mirrors FreeFileSync/Source/log_file.cpp
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { LOGS_DIR, TEMP_DIR, ensureDirSync } from './mfs_paths.mjs';
+import { LOGS_DIR, TEMP_DIR, ensureDirSync } from './pfs_paths.mjs';
 import { escapeHtml, formatBytes, formatDurationMs, formatTimestamp, formatTimestampShort, sanitizeFileName } from './base_tools.mjs';
 import { getSyncResultLabel, TaskResult } from './return_codes.mjs';
 import { isCloudSpec, joinSpec } from './afs/abstract.mjs';
 import { rcloneCat, rcloneCopyTo, rcloneDeleteFile, rcloneLsJson } from './afs/rclone.mjs';
 
 export function generateLogFileName(logFormat = 'html', summary = {}) {
-  const jobName = sanitizeFileName(summary.jobName || 'MuthuFileSync', 'MuthuFileSync');
+  const jobName = sanitizeFileName(summary.jobName || 'PearlFileSync', 'PearlFileSync');
   const startDate = summary.startedAt ? new Date(summary.startedAt) : new Date();
   const stamp = formatTimestampShort(startDate);
   const resultTag = summary.result ? ` [${getSyncResultLabel(summary.result)}]` : '';
@@ -21,7 +21,7 @@ export function generateLogFileName(logFormat = 'html', summary = {}) {
 export function renderLogText(summary = {}, entries = []) {
   const lines = [];
   const label = getSyncResultLabel(summary.result || TaskResult.success);
-  lines.push(`MuthuFileSync — ${summary.jobName || 'Sync Job'}`);
+  lines.push(`PearlFileSync — ${summary.jobName || 'Sync Job'}`);
   lines.push(`Result: ${label}`);
   lines.push(`Start: ${formatTimestamp(summary.startedAt || Date.now())}`);
   lines.push(`Duration: ${formatDurationMs(summary.durationMs || 0)}`);
@@ -70,7 +70,7 @@ export function renderLogHtml(summary = {}, entries = []) {
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>${escapeHtml(summary.jobName || 'MuthuFileSync')} — ${escapeHtml(label)}</title>
+<title>${escapeHtml(summary.jobName || 'PearlFileSync')} — ${escapeHtml(label)}</title>
 <style>
   body { font-family: "Segoe UI", system-ui, sans-serif; margin: 20px; background: #f8fafc; color: #0f172a; }
   .card { background: #fff; border: 1px solid #cbd5e1; border-radius: 8px; padding: 16px 20px; margin-bottom: 16px; }
@@ -90,7 +90,7 @@ export function renderLogHtml(summary = {}, entries = []) {
 </head>
 <body>
   <div class="card">
-    <h1>${escapeHtml(summary.jobName || 'MuthuFileSync')} <span class="badge">${escapeHtml(label)}</span></h1>
+    <h1>${escapeHtml(summary.jobName || 'PearlFileSync')} <span class="badge">${escapeHtml(label)}</span></h1>
     ${pairsHtml}
     <div class="stats">
       <div class="stat"><b>Started</b>${escapeHtml(formatTimestamp(summary.startedAt || Date.now()))}</div>

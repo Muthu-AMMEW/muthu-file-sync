@@ -1,12 +1,12 @@
-// MuthuFileSync — Portable config.json schema & profile manager
+// PearlFileSync — Portable config.json schema & profile manager
 // Mirrors FreeFileSync/Source/config.h + config.cpp + base/structures.h
-// Port & custom extensions ([MFS-EXT]) by Muthu Arivazhagan (https://github.com/Muthu-AMMEW) — GPL-3.0-or-later. Upstream UI/logic reference: FreeFileSync 14.14 (© Zenju).
+// Port & custom extensions ([PFS-EXT]) by Muthu Arivazhagan (https://github.com/Muthu-AMMEW) — GPL-3.0-or-later. Upstream UI/logic reference: FreeFileSync 14.14 (© Zenju).
 // All Donation/Business features unlocked (portable config, parallel ops, SMTP email).
 // Clean defaults: NO custom default folder pairs or forced archive folders.
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { GLOBAL_CONFIG_PATH, IS_TERMUX, IS_WINDOWS, PROFILES_DIR, ensureDirSync, getLogFolderDefaultPath } from './mfs_paths.mjs';
+import { GLOBAL_CONFIG_PATH, IS_TERMUX, IS_WINDOWS, PROFILES_DIR, ensureDirSync, getLogFolderDefaultPath } from './pfs_paths.mjs';
 import { FAT_FILE_TIME_PRECISION_SEC, clampInt, safeJsonParse, sanitizeFileName } from './base_tools.mjs';
 import { BASE_FFS_VERSION } from './version.mjs';
 
@@ -207,18 +207,18 @@ export function createDefaultMainConfig() {
     altLogFolderPathPhrase: '',
     emailNotifyAddress: '',
     emailNotifyCondition: ResultsNotification.always,
-    // [MFS-EXT:START rclone-config-keys] MuthuFileSync rclone extensions — DO NOT DELETE/OVERWRITE during FreeFileSync upgrade
+    // [PFS-EXT:START rclone-config-keys] PearlFileSync rclone extensions — DO NOT DELETE/OVERWRITE during FreeFileSync upgrade
     rcloneMaxDelete: 50,      // Delete safety lock (% or count threshold)
     rcloneMaxDeleteMode: 'count', // 'count' | 'percent' | 'off'
     rcloneModifyWindowSec: 1, // rclone --modify-window
     rcloneTransfers: 1,       // safe default parallel transfers (1..32, matching FFS default = 1)
     rcloneCheckers: 1,        // safe default parallel checkers (1..32, matching FFS default = 1)
     rcloneExtraArgs: '',
-    // [MFS-EXT:END rclone-config-keys]
+    // [PFS-EXT:END rclone-config-keys]
   };
 }
 
-// [MFS-EXT:START smtp-config] Own SMTP Server settings (unlocked) — DO NOT DELETE/OVERWRITE during FreeFileSync upgrade
+// [PFS-EXT:START smtp-config] Own SMTP Server settings (unlocked) — DO NOT DELETE/OVERWRITE during FreeFileSync upgrade
 export function createDefaultSmtpConfig() {
   return {
     enabled: false,
@@ -229,13 +229,13 @@ export function createDefaultSmtpConfig() {
     username: '',
     password: '',
     fromAddress: '',
-    fromName: 'MuthuFileSync',
+    fromName: 'PearlFileSync',
     defaultTo: '',
     rejectUnauthorized: true,
     timeoutMs: 15000,
   };
 }
-// [MFS-EXT:END smtp-config]
+// [PFS-EXT:END smtp-config]
 
 export function getDefaultExternalApps() {
   if (IS_WINDOWS) {
@@ -351,7 +351,7 @@ export function createDefaultGlobalConfig() {
     commandHistory: [],
     commandHistoryMax: 10,
     externalApps: getDefaultExternalApps(),
-    // MuthuFileSync Own SMTP Server settings (unlocked!)
+    // PearlFileSync Own SMTP Server settings (unlocked!)
     smtp: createDefaultSmtpConfig(),
     // Current active workspace config (clean empty pair — no forced defaults)
     activeConfig: createDefaultMainConfig(),

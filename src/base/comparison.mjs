@@ -1,11 +1,11 @@
-// MuthuFileSync — Comparison engine (Time+Size / File Content Hash / Size)
+// PearlFileSync — Comparison engine (Time+Size / File Content Hash / Size)
 // + .lst baseline persistence + rclone bisync --dry-run parser
 // Mirrors FreeFileSync/Source/base/comparison.cpp
 
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { BASELINE_DIR, ensureDirSync } from '../mfs_paths.mjs';
+import { BASELINE_DIR, ensureDirSync } from '../pfs_paths.mjs';
 import { hashPairKey, normalizeSlashes, parseIsoTimeMs, safeJsonParse, stripAnsi } from '../base_tools.mjs';
 import { isCloudSpec } from '../afs/abstract.mjs';
 import { rcloneBisync, rcloneLsJson, splitExtraArgs } from '../afs/rclone.mjs';

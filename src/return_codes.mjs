@@ -1,4 +1,4 @@
-// MuthuFileSync — Exit codes & task result constants
+// PearlFileSync — Exit codes & task result constants
 // Mirrors FreeFileSync/Source/return_codes.h
 
 export const FfsExitCode = Object.freeze({

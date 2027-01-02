@@ -1,5 +1,5 @@
-/* MuthuFileSync — Modals, Context Menus, Local Folder Browser, Progress, Log Viewer & Toasts */
-/* Port & custom extensions ([MFS-EXT]) by Muthu Arivazhagan (https://github.com/Muthu-AMMEW) — GPL-3.0-or-later. Upstream UI/logic reference: FreeFileSync 14.14 (© Zenju). */
+/* PearlFileSync — Modals, Context Menus, Local Folder Browser, Progress, Log Viewer & Toasts */
+/* Port & custom extensions ([PFS-EXT]) by Muthu Arivazhagan (https://github.com/Muthu-AMMEW) — GPL-3.0-or-later. Upstream UI/logic reference: FreeFileSync 14.14 (© Zenju). */
 
 /* Context Menu — MUST stay strictly above .modal-root (1000) */
 .context-menu {
@@ -600,11 +600,11 @@ html[data-theme="dark"] .ffs-res-corner-tl {
 .ffs-res-log-row.lvl-warning .m { color: var(--warn-fg); }
 .ffs-res-log-empty { padding: 14px; text-align: center; color: var(--fg-subtle); }
 /* Item Details Popup (Mobile single-tap on Size) */
-.mfs-item-detail-box {
+.pfs-item-detail-box {
   font-size: 12.5px;
   line-height: 1.5;
 }
-.mfs-item-detail-box code {
+.pfs-item-detail-box code {
   font-family: var(--font-mono);
   font-size: 11.5px;
   word-break: break-all;
@@ -787,7 +787,7 @@ html[data-theme="dark"] .ffs-res-corner-tl {
   border-color: var(--border-focus);
   color: var(--fg-text);
 }
-/* [MFS-EXT:START more-clouds-css] DO NOT DELETE/OVERWRITE during FreeFileSync upgrade */
+/* [PFS-EXT:START more-clouds-css] DO NOT DELETE/OVERWRITE during FreeFileSync upgrade */
 .ffs-cs-tab.ffs-cs-tab-more {
   border-color: var(--rc-bd);
   background: var(--rc-bg);
@@ -798,7 +798,7 @@ html[data-theme="dark"] .ffs-res-corner-tl {
   background: var(--rc-bg-hover);
   border-color: var(--rc-accent);
 }
-/* [MFS-EXT:END more-clouds-css] */
+/* [PFS-EXT:END more-clouds-css] */
 
 /* Main white content panel (m_panel41) */
 .ffs-cs-panel {
@@ -965,7 +965,7 @@ html[data-theme="dark"] .ffs-res-corner-tl {
   white-space: nowrap;
 }
 
-/* [MFS-EXT:START more-clouds-panel-css] Strictly isolated 4th tab: More Clouds — DO NOT DELETE/OVERWRITE during FreeFileSync upgrade */
+/* [PFS-EXT:START more-clouds-panel-css] Strictly isolated 4th tab: More Clouds — DO NOT DELETE/OVERWRITE during FreeFileSync upgrade */
 .ffs-cs-more {
   padding: 10px 12px;
   border-bottom: 1px solid var(--border);
@@ -992,7 +992,7 @@ html[data-theme="dark"] .ffs-res-corner-tl {
   border-radius: 4px;
   background: var(--rc-bg);
 }
-/* [MFS-EXT:END more-clouds-panel-css] */
+/* [PFS-EXT:END more-clouds-panel-css] */
 
 /* Shared Directory on Server + top-right Access timeout box */
 .ffs-cs-dir-section {
@@ -1098,7 +1098,7 @@ html[data-theme="dark"] .ffs-res-corner-tl {
   font-size: 11.5px;
 }
 
-/* [MFS-EXT:START oauth-log-css] OAuth Popup Log — DO NOT DELETE/OVERWRITE during FreeFileSync upgrade */
+/* [PFS-EXT:START oauth-log-css] OAuth Popup Log — DO NOT DELETE/OVERWRITE during FreeFileSync upgrade */
 .cs-oauth-log {
   margin: 8px 0 0;
   padding: 6px 8px;
@@ -1112,7 +1112,7 @@ html[data-theme="dark"] .ffs-res-corner-tl {
   white-space: pre-wrap;
   word-break: break-word;
 }
-/* [MFS-EXT:END oauth-log-css] */
+/* [PFS-EXT:END oauth-log-css] */
 
 /* Cloud Folder Picker breadcrumbs */
 .cf-breadcrumb {
@@ -2316,9 +2316,9 @@ html[data-theme="dark"] .ffs-res-corner-tl {
   .ffs-cs-perf-lbl {
     text-align: left;
   }
-  /* [MFS-EXT:START more-clouds-mobile-css] DO NOT DELETE/OVERWRITE during FreeFileSync upgrade */
+  /* [PFS-EXT:START more-clouds-mobile-css] DO NOT DELETE/OVERWRITE during FreeFileSync upgrade */
   .ffs-cs-tab.ffs-cs-tab-more {
     margin-left: 0;
   }
-  /* [MFS-EXT:END more-clouds-mobile-css] */
+  /* [PFS-EXT:END more-clouds-mobile-css] */
 }

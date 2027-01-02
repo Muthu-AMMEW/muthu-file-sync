@@ -1,7 +1,7 @@
-// MuthuFileSync — Main entry point & localhost HTTP API server
+// PearlFileSync — Main entry point & localhost HTTP API server
 // Mirrors FreeFileSync/Source/application.cpp
-// Port & custom extensions ([MFS-EXT]) by Muthu Arivazhagan (https://github.com/Muthu-AMMEW) — GPL-3.0-or-later. Upstream UI/logic reference: FreeFileSync 14.14 (© Zenju).
-// Security: binds strictly to 127.0.0.1 and requires per-session X-MFS-Token on all /api/* endpoints.
+// Port & custom extensions ([PFS-EXT]) by Muthu Arivazhagan (https://github.com/Muthu-AMMEW) — GPL-3.0-or-later. Upstream UI/logic reference: FreeFileSync 14.14 (© Zenju).
+// Security: binds strictly to 127.0.0.1 and requires per-session X-PFS-Token on all /api/* endpoints.
 
 import { exec } from 'node:child_process';
 import crypto from 'node:crypto';
@@ -17,7 +17,7 @@ import {
   UI_DIR,
   ensureAppDirs,
   getPlatformInfo,
-} from './mfs_paths.mjs';
+} from './pfs_paths.mjs';
 import {
   createDefaultGlobalConfig,
   createDefaultSmtpConfig,
@@ -99,7 +99,7 @@ function parseCliArgs(argv) {
   const opts = {
     host: '127.0.0.1',
     port: parseInt(process.env.PORT || '8787', 10) || 8787,
-    noOpen: process.env.MFS_NO_OPEN === '1',
+    noOpen: process.env.PFS_NO_OPEN === '1',
     appMode: true,
   };
   for (let i = 0; i < argv.length; i++) {
@@ -212,7 +212,7 @@ function expandExternalAppCommand(cmdTemplate, macros, isWin = process.platform 
       if (m) {
         const key = m[1].toLowerCase();
         const quoteCtx = top === 'double' ? 'double' : top === 'single' ? 'single' : 'none';
-        const envKey = `MFS_EXT_${key.toUpperCase()}`;
+        const envKey = `PFS_EXT_${key.toUpperCase()}`;
         out += escapeMacroForShell(macros[key], quoteCtx, isWin, envKey, envMap);
         i += m[0].length;
         continue;
@@ -260,7 +260,7 @@ function readJsonBody(req, limitBytes = 20 * 1024 * 1024) {
 }
 
 function verifyToken(req) {
-  const header = req.headers['x-mfs-token'];
+  const header = req.headers['x-pfs-token'];
   if (!header || typeof header !== 'string') return false;
   const candidate = Buffer.from(header.trim(), 'utf8');
   if (candidate.length !== SESSION_TOKEN_BUF.length) return false;
@@ -268,9 +268,9 @@ function verifyToken(req) {
 }
 
 function injectTokenIntoHtml(html) {
-  const metaTag = `<meta name="mfs-token" content="${SESSION_TOKEN}">`;
-  if (html.includes('name="mfs-token"')) {
-    return html.replace(/<meta\s+name="mfs-token"\s+content="[^"]*">/i, metaTag);
+  const metaTag = `<meta name="pfs-token" content="${SESSION_TOKEN}">`;
+  if (html.includes('name="pfs-token"')) {
+    return html.replace(/<meta\s+name="pfs-token"\s+content="[^"]*">/i, metaTag);
   }
   if (/<head[^>]*>/i.test(html)) {
     return html.replace(/<head[^>]*>/i, (m) => `${m}\n  ${metaTag}`);
@@ -285,7 +285,7 @@ function renderPlaceholderIndex() {
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="mfs-token" content="${SESSION_TOKEN}">
+  <meta name="pfs-token" content="${SESSION_TOKEN}">
   <title>${APP_DISPLAY_NAME} — Backend Ready</title>
   <style>
     body { margin: 0; font-family: "Segoe UI", system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: grid; place-items: center; min-height: 100vh; }
@@ -300,7 +300,7 @@ function renderPlaceholderIndex() {
   <div class="card">
     <h1>${APP_NAME} <span class="badge">Phase 1 Backend Active</span></h1>
     <p>Version <code>${v.displayVersion}</code> (Base FreeFileSync <code>${BASE_FFS_VERSION}</code>) is running cleanly on <code>127.0.0.1</code>.</p>
-    <p>All <code>/api/*</code> endpoints are secured with per-session <code>X-MFS-Token</code> authentication. The full Vanilla UI (<code>src/ui/</code>) will mount here in Phase 2.</p>
+    <p>All <code>/api/*</code> endpoints are secured with per-session <code>X-PFS-Token</code> authentication. The full Vanilla UI (<code>src/ui/</code>) will mount here in Phase 2.</p>
   </div>
 </body>
 </html>`;
@@ -387,7 +387,7 @@ function serveStatic(req, res, pathname) {
 
 async function handleApi(req, res, urlObj) {
   if (!verifyToken(req)) {
-    return sendError(res, 401, 'Missing or invalid X-MFS-Token header');
+    return sendError(res, 401, 'Missing or invalid X-PFS-Token header');
   }
 
   const { pathname, searchParams } = urlObj;
@@ -432,7 +432,7 @@ async function handleApi(req, res, urlObj) {
       return sendJson(res, 200, { ok: true, config: saved });
     }
 
-    // [MFS-EXT:START api-config-reset] Reset Global Settings endpoint — DO NOT DELETE/OVERWRITE during FreeFileSync upgrade
+    // [PFS-EXT:START api-config-reset] Reset Global Settings endpoint — DO NOT DELETE/OVERWRITE during FreeFileSync upgrade
     if (method === 'POST' && pathname === '/api/config/reset') {
       const body = await readJsonBody(req);
       const keepProfiles = body.keepProfiles !== false;
@@ -455,7 +455,7 @@ async function handleApi(req, res, urlObj) {
         profiles: listProfiles(),
       });
     }
-    // [MFS-EXT:END api-config-reset]
+    // [PFS-EXT:END api-config-reset]
 
     // ------------------------------------------------------------------
     // Profiles
@@ -603,13 +603,13 @@ async function handleApi(req, res, urlObj) {
             globalCfg,
             resync: Boolean(body.resync),
             dryRun: Boolean(body.dryRun),
-            jobName: body.jobName || 'MuthuFileSync',
+            jobName: body.jobName || 'PearlFileSync',
           })
         : await syncFromComparisonRows({
             mainCfg,
             globalCfg,
             rows: Array.isArray(body.rows) ? body.rows : (lastComparison?.rows || []),
-            jobName: body.jobName || 'MuthuFileSync',
+            jobName: body.jobName || 'PearlFileSync',
             ignoreSafetyLock: Boolean(body.ignoreSafetyLock),
           });
 
@@ -638,7 +638,7 @@ async function handleApi(req, res, urlObj) {
       return sendJson(res, 200, { ok: true, ...result });
     }
 
-    // [MFS-EXT:START api-rclone-resync] First Sync / Resync Baseline endpoint — DO NOT DELETE/OVERWRITE during FreeFileSync upgrade
+    // [PFS-EXT:START api-rclone-resync] First Sync / Resync Baseline endpoint — DO NOT DELETE/OVERWRITE during FreeFileSync upgrade
     if (method === 'POST' && pathname === '/api/sync/resync') {
       const body = await readJsonBody(req);
       const globalCfg = readGlobalConfig();
@@ -674,7 +674,7 @@ async function handleApi(req, res, urlObj) {
       }
       return sendJson(res, 200, { ok: true, ...result });
     }
-    // [MFS-EXT:END api-rclone-resync]
+    // [PFS-EXT:END api-rclone-resync]
 
     // ------------------------------------------------------------------
     // Local Filesystem (Windows Native Picker & Android Folder Browser)
@@ -763,7 +763,7 @@ async function handleApi(req, res, urlObj) {
       return sendJson(res, 200, { ok: true, diagnostics: getStorageDiagnostics() });
     }
 
-    // [MFS-EXT:START api-cloud-routes] rclone multi-cloud endpoints — DO NOT DELETE/OVERWRITE during FreeFileSync upgrade
+    // [PFS-EXT:START api-cloud-routes] rclone multi-cloud endpoints — DO NOT DELETE/OVERWRITE during FreeFileSync upgrade
     // ------------------------------------------------------------------
     // Cloud / rclone
     // ------------------------------------------------------------------
@@ -839,7 +839,7 @@ async function handleApi(req, res, urlObj) {
       if (!spec) return sendError(res, 400, 'spec query param is required');
       return sendJson(res, 200, { ok: true, quota: await rcloneAbout(spec) });
     }
-    // [MFS-EXT:END api-cloud-routes]
+    // [PFS-EXT:END api-cloud-routes]
 
     // ------------------------------------------------------------------
     // Logs
@@ -873,7 +873,7 @@ async function handleApi(req, res, urlObj) {
       return sendJson(res, 200, { ok: true, sounds: listSounds() });
     }
 
-    // [MFS-EXT:START api-smtp-test] Own SMTP Server test endpoint — DO NOT DELETE/OVERWRITE during FreeFileSync upgrade
+    // [PFS-EXT:START api-smtp-test] Own SMTP Server test endpoint — DO NOT DELETE/OVERWRITE during FreeFileSync upgrade
     // ------------------------------------------------------------------
     // Own SMTP Server Test Email
     // ------------------------------------------------------------------
@@ -885,7 +885,7 @@ async function handleApi(req, res, urlObj) {
       const result = await sendTestEmail(smtpCfg, targetEmail);
       return sendJson(res, 200, { ok: true, ...result });
     }
-    // [MFS-EXT:END api-smtp-test]
+    // [PFS-EXT:END api-smtp-test]
 
     return sendError(res, 404, `API endpoint not found: ${method} ${pathname}`);
   } catch (err) {

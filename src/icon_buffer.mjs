@@ -1,12 +1,12 @@
-// MuthuFileSync — In-memory resources/Icons.zip loader (node:zlib, zero disk extraction)
+// PearlFileSync — In-memory resources/Icons.zip loader (node:zlib, zero disk extraction)
 // + .wav notification sound discovery + Android .nomedia creation
 // Mirrors FreeFileSync/Source/icon_buffer.cpp
-// Port & custom extensions ([MFS-EXT]) by Muthu Arivazhagan (https://github.com/Muthu-AMMEW) — GPL-3.0-or-later. Upstream UI/logic reference: FreeFileSync 14.14 (© Zenju).
+// Port & custom extensions ([PFS-EXT]) by Muthu Arivazhagan (https://github.com/Muthu-AMMEW) — GPL-3.0-or-later. Upstream UI/logic reference: FreeFileSync 14.14 (© Zenju).
 
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
-import { ICONS_ZIP_PATH, NOMEDIA_PATH, RESOURCES_DIR } from './mfs_paths.mjs';
+import { ICONS_ZIP_PATH, NOMEDIA_PATH, RESOURCES_DIR } from './pfs_paths.mjs';
 
 const iconMap = new Map(); // filename -> Buffer
 let loaded = false;

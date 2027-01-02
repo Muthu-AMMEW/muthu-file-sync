@@ -14,7 +14,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
-import { IS_ANDROID, IS_TERMUX, IS_WINDOWS, getHomeDir } from '../mfs_paths.mjs';
+import { IS_ANDROID, IS_TERMUX, IS_WINDOWS, getHomeDir } from '../pfs_paths.mjs';
 
 const execFileAsync = promisify(execFile);
 

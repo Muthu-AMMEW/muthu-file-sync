@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Original custom extension authored by Muthu Arivazhagan — keep intact across project renames and upstream FreeFileSync upgrades.
 //
-// [MFS-EXT] Isolated rclone Extension Popups
+// [PFS-EXT] Isolated rclone Extension Popups
 // Launched ONLY from the cyan top "Rclone" menu so native FreeFileSync dialogs stay 1:1 pure.
 
 import { api, escapeHtml, formatBytes, openModal, toast } from './shared.js';
@@ -102,7 +102,7 @@ export function openRcloneSettingsDialog(mainCfg, { onSave } = {}) {
   });
 }
 
-const ENV_SETUP_HIDE_KEY = 'mfs_hide_env_setup_helper';
+const ENV_SETUP_HIDE_KEY = 'pfs_hide_env_setup_helper';
 
 const OFFICIAL_LINKS = Object.freeze({
   rcloneDownloads: 'https://rclone.org/downloads/',
@@ -222,7 +222,7 @@ export function openEnvSetupHelperDialog({ missingRclone = false, missingInterna
 
   const intro = document.createElement('p');
   intro.className = 'ext-setup-note';
-  intro.innerHTML = 'Some optional components are not ready yet. MuthuFileSync never runs auto-install commands from the browser — run the command manually in your terminal (or use the launcher <code>Y/N</code> prompt).';
+  intro.innerHTML = 'Some optional components are not ready yet. PearlFileSync never runs auto-install commands from the browser — run the command manually in your terminal (or use the launcher <code>Y/N</code> prompt).';
   node.appendChild(intro);
 
   if (missingRclone) {

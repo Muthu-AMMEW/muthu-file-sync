@@ -1,9 +1,9 @@
-// MuthuFileSync — Unified Local & Cloud (rclone) Abstract File System helpers
+// PearlFileSync — Unified Local & Cloud (rclone) Abstract File System helpers
 // Mirrors FreeFileSync/Source/afs/abstract.cpp
 
 import path from 'node:path';
 import { expandPathMacros, normalizeSlashes, trimTrailingSlashes } from '../base_tools.mjs';
-import { IS_WINDOWS } from '../mfs_paths.mjs';
+import { IS_WINDOWS } from '../pfs_paths.mjs';
 
 /**
  * Determine whether a folder/file spec refers to an rclone cloud remote.

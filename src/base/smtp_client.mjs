@@ -23,7 +23,7 @@ function dotStuff(body) {
 }
 
 function buildMimeMessage({ from, fromName, to, subject, text, html }) {
-  const boundary = `----=_MFS_${crypto.randomBytes(8).toString('hex')}`;
+  const boundary = `----=_PFS_${crypto.randomBytes(8).toString('hex')}`;
   const encodedFromName = fromName ? encodeHeader(fromName) : '';
   const fromHeader = encodedFromName
     ? (/^[\x20-\x7e]*$/.test(fromName)
@@ -35,7 +35,7 @@ function buildMimeMessage({ from, fromName, to, subject, text, html }) {
     `To: ${to.map((a) => `<${a}>`).join(', ')}`,
     `Subject: ${encodeHeader(subject)}`,
     `Date: ${new Date().toUTCString()}`,
-    `Message-ID: <${crypto.randomUUID()}@muthufilesync.local>`,
+    `Message-ID: <${crypto.randomUUID()}@pearlfilesync.local>`,
     'MIME-Version: 1.0',
   ];
 
@@ -226,13 +226,13 @@ export async function sendEmail(smtpCfg, { to, subject, text, html }) {
     const greet = await conn.readResponse();
     if (greet.code !== 220) throw new Error(`Unexpected SMTP greeting (${greet.code}): ${greet.message}`);
 
-    let ehlo = await conn.command('EHLO muthufilesync.local', [250]);
+    let ehlo = await conn.command('EHLO pearlfilesync.local', [250]);
 
     if (security === 'starttls') {
       if (/STARTTLS/i.test(ehlo.message)) {
         await conn.command('STARTTLS', [220]);
         await conn.upgradeToTls(smtpCfg.host, smtpCfg.rejectUnauthorized !== false);
-        ehlo = await conn.command('EHLO muthufilesync.local', [250]);
+        ehlo = await conn.command('EHLO pearlfilesync.local', [250]);
       } else {
         throw new Error('SMTP server does not advertise STARTTLS support.');
       }
@@ -269,9 +269,9 @@ export async function sendEmail(smtpCfg, { to, subject, text, html }) {
 
     const mime = buildMimeMessage({
       from: fromAddress,
-      fromName: smtpCfg.fromName || 'MuthuFileSync',
+      fromName: smtpCfg.fromName || 'PearlFileSync',
       to: recipients,
-      subject: subject || 'MuthuFileSync Notification',
+      subject: subject || 'PearlFileSync Notification',
       text,
       html,
     });
@@ -304,11 +304,11 @@ export async function sendTestEmail(smtpCfg, targetEmail) {
   const stamp = formatTimestamp(new Date());
   return sendEmail(smtpCfg, {
     to: recipient,
-    subject: 'MuthuFileSync — SMTP Test Email',
-    text: `This is a test email from MuthuFileSync sent at ${stamp}.\nYour Own SMTP Server configuration is working properly.`,
+    subject: 'PearlFileSync — SMTP Test Email',
+    text: `This is a test email from PearlFileSync sent at ${stamp}.\nYour Own SMTP Server configuration is working properly.`,
     html:
       `<div style="font-family:Segoe UI,system-ui,sans-serif;padding:16px;border:1px solid #cbd5e1;border-radius:8px;">` +
-      `<h2 style="margin:0 0 8px;color:#0891b2;">MuthuFileSync — SMTP Test Successful</h2>` +
+      `<h2 style="margin:0 0 8px;color:#0891b2;">PearlFileSync — SMTP Test Successful</h2>` +
       `<p style="margin:0 0 6px;">Your custom SMTP server configuration is working properly.</p>` +
       `<p style="margin:0;color:#64748b;font-size:12px;">Sent at ${stamp} via ${smtpCfg.host}:${smtpCfg.port} (${smtpCfg.security || 'starttls'})</p>` +
       `</div>`,

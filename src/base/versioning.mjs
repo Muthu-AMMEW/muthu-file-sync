@@ -1,4 +1,4 @@
-// MuthuFileSync — Local & Cloud Versioning engine
+// PearlFileSync — Local & Cloud Versioning engine
 // Mirrors FreeFileSync/Source/base/versioning.cpp
 // Styles: replace, timestampFolder, timestampFile + retention limits (maxAgeDays, countMin, countMax).
 
@@ -109,7 +109,7 @@ function parseStampToLocalMs(stamp) {
 /**
  * Parse timestamp suffix inserted by timestampFile style:
  *   - Upstream FFS format: "<name>.<ext> YYYY-MM-DD HHMMSS.<ext>" (or "<name> YYYY-MM-DD HHMMSS" without ext)
- *   - Legacy MFS format:   "<stem> YYYY-MM-DD HHMMSS.<ext>"
+ *   - Legacy PFS format:   "<stem> YYYY-MM-DD HHMMSS.<ext>"
  */
 function extractVersionGroupKey(relPath, style) {
   const norm = normalizeSlashes(relPath);

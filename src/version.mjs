@@ -1,7 +1,7 @@
-// MuthuFileSync — Version metadata (mirrors FreeFileSync/Source/version/version.h)
+// PearlFileSync — Version metadata (mirrors FreeFileSync/Source/version/version.h)
 
-export const APP_NAME = 'MuthuFileSync';
-export const APP_DISPLAY_NAME = 'Muthu File Sync';
+export const APP_NAME = 'PearlFileSync';
+export const APP_DISPLAY_NAME = 'Pearl File Sync';
 export const APP_VERSION = '1.0.0';
 export const BASE_FFS_VERSION = '14.14';
 export const FFS_VERSION_SEPARATOR = '.';

@@ -1,11 +1,11 @@
-# MuthuFileSync
+# PearlFileSync
 
 A **zero-dependency Node.js + Vanilla Web UI** 1:1 port modeled on **FreeFileSync 14.14**, powered by **`rclone`**, running identically on **Windows 10/11** and **Android (Termux)**.
 
 ## Quick Start — Source ZIP vs Portable Build
 Before installing, check which folder you downloaded or built:
-- **Portable build (`dist/Muthu File Sync/`):** Contains `src/`, required `resources/`, `LICENSE`, `NOTICE.md`, `README.md`, `Logs/`, `Profiles/`, plus the auto-generated launchers **`MuthuFileSync.bat`** (Windows) and **`install-termux-shortcut.sh`** (Android/Termux).
-- **Raw source code ZIP (cloned/downloaded from GitHub):** Contains `src/`, `scripts/build.mjs`, `resources/`, etc. It does **not** include `MuthuFileSync.bat` or `install-termux-shortcut.sh` — start it with `node src/application.mjs`, or run `node scripts/build.mjs` once to generate the clean portable `dist/Muthu File Sync/` folder.
+- **Portable build (`dist/Pearl File Sync/`):** Contains `src/`, required `resources/`, `LICENSE`, `NOTICE.md`, `README.md`, `Logs/`, `Profiles/`, plus the auto-generated launchers **`PearlFileSync.bat`** (Windows) and **`install-termux-shortcut.sh`** (Android/Termux).
+- **Raw source code ZIP (cloned/downloaded from GitHub):** Contains `src/`, `scripts/build.mjs`, `resources/`, etc. It does **not** include `PearlFileSync.bat` or `install-termux-shortcut.sh` — start it with `node src/application.mjs`, or run `node scripts/build.mjs` once to generate the clean portable `dist/Pearl File Sync/` folder.
 
 > **Note:** `rclone` is **optional** if you only want local-to-local folder sync. Install `rclone` whenever you want cloud storage (`Google Drive`, `SFTP`, `FTP`, OneDrive, Dropbox, MEGA, WebDAV, S3, etc.).
 
@@ -21,12 +21,12 @@ Pick **Option A** (fastest, using `winget`) **or Option B** (manual downloads):
 winget install --id OpenJS.NodeJS.LTS -e
 winget install --id Rclone.Rclone -e
 ```
-Close and reopen your terminal (or double-click `MuthuFileSync.bat` again) so Windows picks up the updated `PATH`.
+Close and reopen your terminal (or double-click `PearlFileSync.bat` again) so Windows picks up the updated `PATH`.
 
 **Option B — Manual download:**
 1. **Node.js 18+ (LTS):** Download and install from [nodejs.org](https://nodejs.org/).
 2. **rclone (optional for local-only sync):** Download the Windows zip from [rclone.org/downloads](https://rclone.org/downloads/), extract `rclone.exe`, and place it in `C:\rclone\rclone.exe` (or any folder added to your Windows `PATH`).
-   - MuthuFileSync automatically detects `rclone` in `PATH`, `C:\rclone\rclone.exe`, and `%LOCALAPPDATA%\rclone\rclone.exe`.
+   - PearlFileSync automatically detects `rclone` in `PATH`, `C:\rclone\rclone.exe`, and `%LOCALAPPDATA%\rclone\rclone.exe`.
 
 Verify both in Command Prompt or PowerShell:
 ```powershell
@@ -35,13 +35,13 @@ rclone version
 ```
 
 ### Step 2: First Launch
-- **From portable `dist/Muthu File Sync/`:** Double-click **`MuthuFileSync.bat`**.
+- **From portable `dist/Pearl File Sync/`:** Double-click **`PearlFileSync.bat`**.
   - It checks `Node.js 18+` and `rclone`, offers to install missing tools via `winget` (only after asking `Y/N`), allows continuing for local-only sync if `rclone` is absent, and starts the app.
 - **From raw source folder:**
   ```powershell
   node src/application.mjs
   ```
-- MuthuFileSync starts a local server on `http://127.0.0.1:8787/` and automatically opens in **Chrome/Edge `--app` desktop window mode** (falling back to your default browser via `cmd start` / `rundll32`).
+- PearlFileSync starts a local server on `http://127.0.0.1:8787/` and automatically opens in **Chrome/Edge `--app` desktop window mode** (falling back to your default browser via `cmd start` / `rundll32`).
 - Native Windows `FolderBrowserDialog` (`Browse`) and the Windows OS Recycle Bin work out of the box.
 
 ### Step 3: Add Google Drive or Other Cloud Storage
@@ -77,7 +77,7 @@ pkg install nodejs rclone
 ```
 
 ### Step 3: Grant Internal Storage Permission
-Shows Android's Files/Storage permission popup and creates `~/storage/` symlinks so MuthuFileSync can read and write `/storage/emulated/0` (and detect SD cards):
+Shows Android's Files/Storage permission popup and creates `~/storage/` symlinks so PearlFileSync can read and write `/storage/emulated/0` (and detect SD cards):
 ```bash
 termux-setup-storage
 ```
@@ -86,19 +86,19 @@ Tap **Allow** when Android asks for storage access.
 ### Step 4: Extract the App and Enter the Folder
 Unzip the downloaded build (for example, inside `~/storage/downloads/` or your Termux home folder) and enter the folder:
 ```bash
-unzip "Muthu File Sync.zip" -d "$HOME/"
-cd "$HOME/Muthu File Sync"
+unzip "Pearl File Sync.zip" -d "$HOME/"
+cd "$HOME/Pearl File Sync"
 ```
-*(Replace the zip filename/path with wherever you saved it. If you extracted the raw source ZIP instead of the portable `dist/Muthu File Sync/` build, run `node scripts/build.mjs` first if you want `install-termux-shortcut.sh`.)*
+*(Replace the zip filename/path with wherever you saved it. If you extracted the raw source ZIP instead of the portable `dist/Pearl File Sync/` build, run `node scripts/build.mjs` first if you want `install-termux-shortcut.sh`.)*
 
 ### Step 5: Optional Home-Screen Shortcut (`Termux:Widget`)
-Checks `node`, `rclone`, and `/storage/emulated/0` access (prompting `y/n` before installing anything missing), then creates `~/.shortcuts/MuthuFileSync`:
+Checks `node`, `rclone`, and `/storage/emulated/0` access (prompting `y/n` before installing anything missing), then creates `~/.shortcuts/PearlFileSync`:
 ```bash
 bash install-termux-shortcut.sh
 ```
-Once **Termux:Widget** is installed, add its widget to your Android home screen and tap **`MuthuFileSync`** to launch in one tap.
+Once **Termux:Widget** is installed, add its widget to your Android home screen and tap **`PearlFileSync`** to launch in one tap.
 
-### Step 6: Start MuthuFileSync
+### Step 6: Start PearlFileSync
 Starts the local server on `http://127.0.0.1:8787/` and opens your phone browser automatically via `termux-open-url`:
 ```bash
 node src/application.mjs
@@ -120,7 +120,7 @@ Android may stop Termux in the background during large uploads/downloads. Open *
   - Run `termux-setup-storage` in Termux and grant Files permission (also verify Android Settings → Apps → Termux → Permissions → Files/Storage).
   - Verify via cyan **`Rclone` → `Local Storage & SD Card Access`**.
 - **Port `8787` is already in use:**
-  - MuthuFileSync may already be running in another terminal/window — close it, or launch on a different port:
+  - PearlFileSync may already be running in another terminal/window — close it, or launch on a different port:
     - Windows PowerShell: `node src/application.mjs --port=8788`
     - Termux / Bash: `PORT=8788 node src/application.mjs`
 - **Termux `pkg update` fails with repository/mirror errors:**
@@ -154,7 +154,7 @@ Android may stop Termux in the background during large uploads/downloads. Open *
 
 ## Security
 - HTTP server binds strictly to **`127.0.0.1`** (default port `8787`, override with `--port=XXXX` or `PORT`).
-- Every `/api/*` endpoint requires the per-session **`X-MFS-Token`** header (checked via `crypto.timingSafeEqual`).
+- Every `/api/*` endpoint requires the per-session **`X-PFS-Token`** header (checked via `crypto.timingSafeEqual`).
 - The startup **Environment Setup Helper** popup only shows guided install commands and official links — it never runs auto-install shell commands over HTTP.
 
 ## Known Unimplemented Optional Flags (Honest Status)
@@ -163,23 +163,23 @@ Some upstream FreeFileSync optional toggles are stored in `config.json` but not 
 - **Confirmation / Warning toggles (labeled `(not yet active)` in `Options`):** `confirmCommandMassInvoke`, `warnFoldersDifferInCase`, `warnDependentFolderPair`, `warnSignificantDifference`, `warnNotEnoughDiskSpace`, `warnRecyclerMissing`, `warnDirectoryLockFailed`.
 - **Other intentional omissions:** `Overview` context menu omits unimplemented `Rename` / `Delete`; `Customize context menu` rejects `%local_path%` on cloud items without a local download; `Access Online Storage` disables `Prompt during login`, `SFTP channels per connection`, and `Enable compression (zlib)` (not supported by `rclone` SFTP/FTP backends; `Access timeout` maps to `idle_timeout` on SFTP/FTP and is hidden on Google Drive).
 
-## Upgrade Safety & `[MFS-EXT]` Extension Boundary
+## Upgrade Safety & `[PFS-EXT]` Extension Boundary
 All `rclone`, `Own SMTP`, multi-cloud, Windows native picker, and Android viewport customizations are strictly isolated from native 1:1 FreeFileSync code:
 - **Dedicated extension files:** `src/ui/js/extensions_rclone.js`, `src/ui/js/extensions_smtp.js`, `src/ui/styles/extensions.css`, `src/afs/rclone.mjs`, `src/afs/cloud_auth.mjs`, `src/afs/native.mjs`, `src/base/smtp_client.mjs`.
-- **Marked inline hooks:** Every custom hook inside shared/native files is wrapped with `[MFS-EXT:START <name>]` ... `[MFS-EXT:END <name>]` (or `[MFS-EXT:BOUNDARY]`) so future FreeFileSync `reference/` upgrades never delete or overwrite them. See **Section 8 of `AGENTS.md`** for the full protected matrix and pre/post-merge checklist.
+- **Marked inline hooks:** Every custom hook inside shared/native files is wrapped with `[PFS-EXT:START <name>]` ... `[PFS-EXT:END <name>]` (or `[PFS-EXT:BOUNDARY]`) so future FreeFileSync `reference/` upgrades never delete or overwrite them. See **Section 8 of `AGENTS.md`** for the full protected matrix and pre/post-merge checklist.
 
 ## Build Portable Distribution
 ```bash
 node scripts/build.mjs
 ```
-Outputs a clean standalone folder at `dist/Muthu File Sync/` containing only `src/`, required `resources/` assets (excluding `reference/`, `Gtk3Styles*.css`, and `cacert.pem`), `LICENSE`, `NOTICE.md`, `README.md`, `Logs/`, `Profiles/`, `MuthuFileSync.bat`, and `install-termux-shortcut.sh`.
+Outputs a clean standalone folder at `dist/Pearl File Sync/` containing only `src/`, required `resources/` assets (excluding `reference/`, `Gtk3Styles*.css`, and `cacert.pem`), `LICENSE`, `NOTICE.md`, `README.md`, `Logs/`, `Profiles/`, `PearlFileSync.bat`, and `install-termux-shortcut.sh`.
 
 ## Author & Contact
 **Copyright © 2026 Muthu Arivazhagan** (`Full-Stack MERN Developer`)
 
 - **GitHub:** [Muthu-AMMEW](https://github.com/Muthu-AMMEW)
-- **Repository:** [Muthu-AMMEW/muthu-file-sync](https://github.com/Muthu-AMMEW/muthu-file-sync)
-- **Bug Reports / Support:** [GitHub Issues](https://github.com/Muthu-AMMEW/muthu-file-sync/issues)
+- **Repository:** [Muthu-AMMEW/pearl-file-sync](https://github.com/Muthu-AMMEW/pearl-file-sync)
+- **Bug Reports / Support:** [GitHub Issues](https://github.com/Muthu-AMMEW/pearl-file-sync/issues)
 - **LinkedIn:** [linkedin.com/in/Muthu-AMMEW](https://www.linkedin.com/in/Muthu-AMMEW)
 - **Facebook:** [fb.me/Muthu.AMMEW](https://fb.me/Muthu.AMMEW)
 - **Telegram:** [t.me/MuthuAMMEW](https://t.me/MuthuAMMEW)
@@ -190,7 +190,7 @@ Outputs a clean standalone folder at `dist/Muthu File Sync/` containing only `sr
 - **License:** [GNU General Public License v3.0 (GPLv3)](LICENSE) — distributed **without any warranty** (see Sections 15–16 of `LICENSE`).
 - **Third-Party Attribution & Legal Notices:** See [NOTICE.md](NOTICE.md).
 - **Direct / Runtime Credits:**
-  - **[FreeFileSync 14.14](https://freefilesync.org/)** — © Zenju (**GNU GPL v3.0**) — 1:1 UI/logic reference and `resources/` assets (`Icons.zip`, `Languages.zip`, `*.wav`). MuthuFileSync is an independent, unofficial port (not affiliated with Zenju / FreeFileSync). Upstream `License.txt` notes Standard/Donation private use vs Business Edition commercial use.
+  - **[FreeFileSync 14.14](https://freefilesync.org/)** — © Zenju (**GNU GPL v3.0**) — 1:1 UI/logic reference and `resources/` assets (`Icons.zip`, `Languages.zip`, `*.wav`). PearlFileSync is an independent, unofficial port (not affiliated with Zenju / FreeFileSync). Upstream `License.txt` notes Standard/Donation private use vs Business Edition commercial use.
   - **[rclone](https://rclone.org/)** — © Nick Craig-Wood and contributors (**MIT License**) — external multi-cloud CLI backend (installed separately, not bundled).
   - **[Node.js](https://nodejs.org/)** — © OpenJS Foundation and contributors (**MIT License**) — zero-dependency runtime.
 - **Upstream FreeFileSync Reference Notices (not linked at runtime):** `wxWidgets` (wxWindows Library Licence v3.1), `OpenSSL` (Apache 2.0), `curl` (curl License), `libssh2` (libssh2 License), `PuTTY` (PuTTY License) — full notices in [NOTICE.md](NOTICE.md).

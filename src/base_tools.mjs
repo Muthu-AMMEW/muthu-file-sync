@@ -1,4 +1,4 @@
-// MuthuFileSync — Shared backend utilities
+// PearlFileSync — Shared backend utilities
 // Mirrors FreeFileSync/Source/base_tools.cpp
 
 import crypto from 'node:crypto';

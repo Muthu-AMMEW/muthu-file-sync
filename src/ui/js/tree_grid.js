@@ -1,4 +1,4 @@
-// MuthuFileSync — Left Sidebar Overview Recursive Folder Tree
+// PearlFileSync — Left Sidebar Overview Recursive Folder Tree
 // Strict 1:1 port of FreeFileSync/Source/ui/tree_grid.h, tree_grid_attr.h, tree_grid.cpp
 // + MainDialog::onTreeGridSelection (scroll + .nav-marked) & onTreeGridContext (no fake Rename/Delete).
 

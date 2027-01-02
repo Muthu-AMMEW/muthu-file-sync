@@ -1,4 +1,4 @@
-# NOTICE — MuthuFileSync
+# NOTICE — PearlFileSync
 
 **Copyright © 2026 Muthu Arivazhagan** (`Full-Stack MERN Developer`)
 
@@ -9,8 +9,8 @@ This project is licensed under the **GNU General Public License v3.0 (GPLv3)**. 
 ## Author & Support
 - **Author:** Muthu Arivazhagan (`Full-Stack MERN Developer`)
 - **GitHub:** https://github.com/Muthu-AMMEW
-- **Repository:** https://github.com/Muthu-AMMEW/muthu-file-sync
-- **Bug Reports / Support (GitHub Issues):** https://github.com/Muthu-AMMEW/muthu-file-sync/issues
+- **Repository:** https://github.com/Muthu-AMMEW/pearl-file-sync
+- **Bug Reports / Support (GitHub Issues):** https://github.com/Muthu-AMMEW/pearl-file-sync/issues
 - **LinkedIn:** https://www.linkedin.com/in/Muthu-AMMEW
 - **Facebook:** https://fb.me/Muthu.AMMEW
 - **Telegram:** https://t.me/MuthuAMMEW
@@ -20,7 +20,7 @@ This project is licensed under the **GNU General Public License v3.0 (GPLv3)**. 
 ---
 
 ## Disclaimer & No Warranty
-**MuthuFileSync** is an independent, unofficial cross-platform Node.js + Vanilla Web UI port modeled on **FreeFileSync 14.14**, powered by **`rclone`**. It is **not affiliated with, endorsed by, or sponsored by Zenju / FreeFileSync**.
+**PearlFileSync** is an independent, unofficial cross-platform Node.js + Vanilla Web UI port modeled on **FreeFileSync 14.14**, powered by **`rclone`**. It is **not affiliated with, endorsed by, or sponsored by Zenju / FreeFileSync**.
 
 This program is distributed in the hope that it will be useful, **WITHOUT ANY WARRANTY**; without even the implied warranty of **MERCHANTABILITY** or **FITNESS FOR A PARTICULAR PURPOSE**. See Sections 15 and 16 of the GNU GPL v3.0 in [LICENSE](LICENSE) for full details.
 
@@ -31,14 +31,14 @@ This program is distributed in the hope that it will be useful, **WITHOUT ANY WA
 ### 1. FreeFileSync 14.14 (Upstream UI/Logic Reference & Resources)
 - **Author / Copyright:** © Zenju — https://freefilesync.org/
 - **License:** GNU General Public License v3.0 (GPLv3) — see [LICENSE](LICENSE)
-- **Role in MuthuFileSync:** 1:1 UI structure, comparison/filter/sync/versioning logic reference, and `resources/` visual/audio assets (`Icons.zip`, `Languages.zip`, `*.wav`).
-- **Modifications Notice:** MuthuFileSync re-implements the FreeFileSync 14.14 UI and core workflows as a zero-dependency Node.js ES Module + Vanilla HTML/CSS/JS web application with `rclone` multi-cloud support, Own SMTP Server notifications, Windows native folder picker integration, and Android (Termux) responsive viewport support.
+- **Role in PearlFileSync:** 1:1 UI structure, comparison/filter/sync/versioning logic reference, and `resources/` visual/audio assets (`Icons.zip`, `Languages.zip`, `*.wav`).
+- **Modifications Notice:** PearlFileSync re-implements the FreeFileSync 14.14 UI and core workflows as a zero-dependency Node.js ES Module + Vanilla HTML/CSS/JS web application with `rclone` multi-cloud support, Own SMTP Server notifications, Windows native folder picker integration, and Android (Termux) responsive viewport support.
 - **Upstream Terms & Assets Notice:** Upstream FreeFileSync `License.txt` notes that the official FreeFileSync Standard and Donation Editions are distributed for private use while commercial/government/non-private use requires the FreeFileSync Business Edition. FreeFileSync trademarks, logos, icons (`resources/Icons.zip`), translation archives (`resources/Languages.zip`), and notification sounds (`resources/*.wav`) remain the copyright of Zenju / FreeFileSync.
 
 ### 2. rclone (Multi-Cloud CLI Backend)
 - **Copyright:** Copyright © Nick Craig-Wood and contributors — https://rclone.org/ | https://github.com/rclone/rclone
 - **License:** MIT License
-- **Role in MuthuFileSync:** External CLI backend invoked for cloud storage operations (Google Drive, SFTP, FTP, OneDrive, Dropbox, MEGA, WebDAV, S3, etc.). **Not bundled** with MuthuFileSync — users install `rclone` separately.
+- **Role in PearlFileSync:** External CLI backend invoked for cloud storage operations (Google Drive, SFTP, FTP, OneDrive, Dropbox, MEGA, WebDAV, S3, etc.). **Not bundled** with PearlFileSync — users install `rclone` separately.
 
 ```text
 MIT License
@@ -67,19 +67,19 @@ THE SOFTWARE.
 ### 3. Node.js (Runtime)
 - **Copyright:** Copyright © OpenJS Foundation and Node.js contributors — https://nodejs.org/
 - **License:** MIT License
-- **Role in MuthuFileSync:** Zero-dependency backend runtime (`node:http`, `node:fs`, `node:zlib`, `node:net`, `node:tls`, `node:crypto`, `node:child_process`). **Not bundled** with MuthuFileSync.
+- **Role in PearlFileSync:** Zero-dependency backend runtime (`node:http`, `node:fs`, `node:zlib`, `node:net`, `node:tls`, `node:crypto`, `node:child_process`). **Not bundled** with PearlFileSync.
 
 ---
 
 ## Upstream FreeFileSync Reference Third-Party Notices
-The following libraries appear in `FreeFileSync_14.14_Source/License.txt` (Sections B–F). **MuthuFileSync does not compile or link these libraries at runtime**; their notices are preserved below for complete attribution to the upstream reference source:
+The following libraries appear in `FreeFileSync_14.14_Source/License.txt` (Sections B–F). **PearlFileSync does not compile or link these libraries at runtime**; their notices are preserved below for complete attribution to the upstream reference source:
 
 ### A. wxWidgets Library — wxWindows Library Licence, Version 3.1
 - Copyright (c) 1998–2005 Julian Smart, Robert Roebling et al.
 - Licensed under the GNU Library General Public Licence v2 (or later) with the wxWindows Library Licence v3.1 exception notice.
 
 ### B. OpenSSL — Apache License, Version 2.0
-- Licensed under the Apache License, Version 2.0 (`https://www.apache.org/licenses/`). *(Runtime TLS in MuthuFileSync uses Node.js's built-in `node:tls`.)*
+- Licensed under the Apache License, Version 2.0 (`https://www.apache.org/licenses/`). *(Runtime TLS in PearlFileSync uses Node.js's built-in `node:tls`.)*
 
 ### C. curl (libcurl) — curl License
 ```text

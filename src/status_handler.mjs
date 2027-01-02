@@ -1,4 +1,4 @@
-// MuthuFileSync — Live operation progress, speed history & multi-process cancel handler
+// PearlFileSync — Live operation progress, speed history & multi-process cancel handler
 // Mirrors FreeFileSync/Source/status_handler.cpp
 
 import { EventEmitter } from 'node:events';

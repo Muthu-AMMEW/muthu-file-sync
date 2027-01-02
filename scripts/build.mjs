@@ -3,9 +3,9 @@
 // Original custom extension authored by Muthu Arivazhagan — keep intact across project renames and upstream FreeFileSync upgrades.
 //
 // Clean portable distribution builder (Makefile equivalent)
-// Builds dist/Muthu File Sync/ copying only src/ and needed resources/ assets.
+// Builds dist/Pearl File Sync/ copying only src/ and needed resources/ assets.
 // Excludes reference/, Gtk3Styles*.css, and cacert.pem.
-// Auto-generates MuthuFileSync.bat (Windows) and install-termux-shortcut.sh (Android/Termux).
+// Auto-generates PearlFileSync.bat (Windows) and install-termux-shortcut.sh (Android/Termux).
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -16,7 +16,7 @@ const __dirname = path.dirname(__filename);
 const ROOT = path.resolve(__dirname, '..');
 const SRC_DIR = path.join(ROOT, 'src');
 const RESOURCES_DIR = path.join(ROOT, 'resources');
-const DIST_ROOT = path.join(ROOT, 'dist', 'Muthu File Sync');
+const DIST_ROOT = path.join(ROOT, 'dist', 'Pearl File Sync');
 
 const EXCLUDED_RESOURCES = new Set([
   'gtk3styles.css',
@@ -59,7 +59,7 @@ function copyResources(src, dst) {
 function writeWindowsLauncher(distRoot) {
   const bat = `@echo off
 setlocal
-title MuthuFileSync
+title PearlFileSync
 cd /d "%~dp0"
 
 set "HAS_WINGET=0"
@@ -71,20 +71,20 @@ where node >nul 2>nul
 if %ERRORLEVEL% EQU 0 goto CHECK_NODE_VER
 
 echo.
-echo [MuthuFileSync] Missing required dependency: Node.js 18+
+echo [PearlFileSync] Missing required dependency: Node.js 18+
 echo   Manual download: https://nodejs.org/
 if "%HAS_WINGET%"=="1" goto OFFER_NODE_INSTALL
-echo   Install Node.js 18+ and run MuthuFileSync.bat again.
+echo   Install Node.js 18+ and run PearlFileSync.bat again.
 pause
 exit /b 1
 
 :OFFER_NODE_INSTALL
 choice /c YN /n /m "Install Node.js LTS via winget (OpenJS.NodeJS.LTS) now? [Y/N]: "
 if %ERRORLEVEL% NEQ 1 goto NODE_MISSING_EXIT
-echo [MuthuFileSync] Running: winget install --id OpenJS.NodeJS.LTS -e --source winget
+echo [PearlFileSync] Running: winget install --id OpenJS.NodeJS.LTS -e --source winget
 winget install --id OpenJS.NodeJS.LTS -e --source winget
 if %ERRORLEVEL% NEQ 0 (
-  echo [MuthuFileSync] winget installation failed or was cancelled.
+  echo [PearlFileSync] winget installation failed or was cancelled.
   echo   Manual download: https://nodejs.org/
   pause
   exit /b 1
@@ -92,14 +92,14 @@ if %ERRORLEVEL% NEQ 0 (
 where node >nul 2>nul
 if %ERRORLEVEL% NEQ 0 (
   echo.
-  echo [MuthuFileSync] Node.js was installed. Please close this window and re-run MuthuFileSync.bat so PATH refreshes.
+  echo [PearlFileSync] Node.js was installed. Please close this window and re-run PearlFileSync.bat so PATH refreshes.
   pause
   exit /b 0
 )
 goto CHECK_NODE_VER
 
 :NODE_MISSING_EXIT
-echo [MuthuFileSync] Node.js 18+ is required to run MuthuFileSync.
+echo [PearlFileSync] Node.js 18+ is required to run PearlFileSync.
 pause
 exit /b 1
 
@@ -111,7 +111,7 @@ for /f "tokens=1 delims=v." %%m in ("%NODE_VER%") do set "NODE_MAJOR=%%m"
 if %NODE_MAJOR% GEQ 18 goto CHECK_RCLONE
 
 echo.
-echo [MuthuFileSync] Node.js 18+ is required, found %NODE_VER%.
+echo [PearlFileSync] Node.js 18+ is required, found %NODE_VER%.
 echo   Manual download: https://nodejs.org/
 if "%HAS_WINGET%"=="1" goto OFFER_NODE_UPGRADE
 pause
@@ -121,7 +121,7 @@ exit /b 1
 choice /c YN /n /m "Install/upgrade Node.js LTS via winget (OpenJS.NodeJS.LTS) now? [Y/N]: "
 if %ERRORLEVEL% NEQ 1 exit /b 1
 winget install --id OpenJS.NodeJS.LTS -e --source winget
-echo [MuthuFileSync] Please close this window and re-run MuthuFileSync.bat so PATH refreshes.
+echo [PearlFileSync] Please close this window and re-run PearlFileSync.bat so PATH refreshes.
 pause
 exit /b 0
 
@@ -134,7 +134,7 @@ if not defined RCLONE_FOUND if exist "%LOCALAPPDATA%\\rclone\\rclone.exe" set "R
 if defined RCLONE_FOUND goto START_APP
 
 echo.
-echo [MuthuFileSync] Optional cloud dependency not found: rclone
+echo [PearlFileSync] Optional cloud dependency not found: rclone
 echo   Checked: PATH, C:\\rclone\\rclone.exe, and %LOCALAPPDATA%\\rclone\\rclone.exe
 echo   Manual download: https://rclone.org/downloads/
 echo   (Place rclone.exe in C:\\rclone\\ or add its folder to PATH.)
@@ -145,30 +145,30 @@ goto ASK_LOCAL_ONLY
 :OFFER_RCLONE_INSTALL
 choice /c YN /n /m "Install rclone via winget (Rclone.Rclone) now? [Y/N]: "
 if %ERRORLEVEL% NEQ 1 goto ASK_LOCAL_ONLY
-echo [MuthuFileSync] Running: winget install --id Rclone.Rclone -e --source winget
+echo [PearlFileSync] Running: winget install --id Rclone.Rclone -e --source winget
 winget install --id Rclone.Rclone -e --source winget
 if %ERRORLEVEL% NEQ 0 (
-  echo [MuthuFileSync] winget installation failed or was cancelled.
+  echo [PearlFileSync] winget installation failed or was cancelled.
   goto ASK_LOCAL_ONLY
 )
 where rclone >nul 2>nul
 if %ERRORLEVEL% EQU 0 goto START_APP
 if exist "C:\\rclone\\rclone.exe" goto START_APP
 if exist "%LOCALAPPDATA%\\rclone\\rclone.exe" goto START_APP
-echo [MuthuFileSync] rclone was installed. Close and re-run MuthuFileSync.bat if cloud remotes do not detect it immediately.
+echo [PearlFileSync] rclone was installed. Close and re-run PearlFileSync.bat if cloud remotes do not detect it immediately.
 goto ASK_LOCAL_ONLY
 
 :ASK_LOCAL_ONLY
-choice /c YN /n /m "Continue starting MuthuFileSync for local-only sync? [Y/N]: "
+choice /c YN /n /m "Continue starting PearlFileSync for local-only sync? [Y/N]: "
 if %ERRORLEVEL% NEQ 1 exit /b 0
 
 :START_APP
 echo.
-echo [MuthuFileSync] Starting server...
+echo [PearlFileSync] Starting server...
 node "src\\application.mjs" %*
 endlocal
 `;
-  fs.writeFileSync(path.join(distRoot, 'MuthuFileSync.bat'), bat.replace(/\r?\n/g, '\r\n'), 'utf8');
+  fs.writeFileSync(path.join(distRoot, 'PearlFileSync.bat'), bat.replace(/\r?\n/g, '\r\n'), 'utf8');
 }
 
 function writeTermuxInstaller(distRoot) {
@@ -177,9 +177,9 @@ set -e
 
 APP_DIR="$(cd "$(dirname "$0")" && pwd)"
 SHORTCUT_DIR="$HOME/.shortcuts"
-LAUNCHER="$SHORTCUT_DIR/MuthuFileSync"
+LAUNCHER="$SHORTCUT_DIR/PearlFileSync"
 
-echo "[MuthuFileSync] Checking Termux environment..."
+echo "[PearlFileSync] Checking Termux environment..."
 
 MISSING_PKGS=""
 if ! command -v node >/dev/null 2>&1; then
@@ -239,7 +239,7 @@ else
   fi
 fi
 
-echo "[MuthuFileSync] Setting up Termux shortcut..."
+echo "[PearlFileSync] Setting up Termux shortcut..."
 mkdir -p "$SHORTCUT_DIR"
 
 ESCAPED_DIR="$(printf '%q' "$APP_DIR")"
@@ -250,13 +250,13 @@ node "src/application.mjs"
 EOF
 
 chmod +x "$LAUNCHER"
-echo "[MuthuFileSync] Created shortcut at: $LAUNCHER"
+echo "[PearlFileSync] Created shortcut at: $LAUNCHER"
 echo ""
 echo "Termux:Widget note:"
 echo "  1. Install Termux:Widget from F-Droid: https://f-droid.org/packages/com.termux.widget/"
 echo "     (or GitHub: https://github.com/termux/termux-widget — match Termux's install source)."
 echo "  2. Add the Termux:Widget widget to your Android home screen."
-echo "  3. Tap 'MuthuFileSync' to launch in one tap."
+echo "  3. Tap 'PearlFileSync' to launch in one tap."
 echo ""
 echo "To run directly in Termux: cd $ESCAPED_DIR && node src/application.mjs"
 `;
@@ -291,7 +291,7 @@ function build() {
   writeTermuxInstaller(DIST_ROOT);
 
   console.log(`[build] Copied ${srcCount} source file(s) and ${resCount} resource asset(s).`);
-  console.log('[build] Generated MuthuFileSync.bat and install-termux-shortcut.sh.');
+  console.log('[build] Generated PearlFileSync.bat and install-termux-shortcut.sh.');
   console.log(`[build] Done -> ${DIST_ROOT}`);
 }
 
