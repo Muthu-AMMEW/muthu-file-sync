@@ -1813,9 +1813,12 @@ class MainDialog {
           <div style="color:var(--fg-muted);font-size:12.5px;margin-bottom:8px">
             Version <strong>${escapeHtml(this.version.appVersion || '1.0.0')}</strong> (Base FreeFileSync <strong>${escapeHtml(this.version.baseFfsVersion || '14.14')}</strong>)
           </div>
-          <p style="margin:0 0 8px;font-size:12px;color:var(--fg-muted);line-height:1.45">
+          <p style="margin:0 0 6px;font-size:12px;color:var(--fg-muted);line-height:1.45">
             Zero-dependency Node.js + Vanilla Web UI port powered by <code>rclone</code>.<br>
             Portable config, parallel file operations (1–32), and Own SMTP Server are all unlocked and free.
+          </p>
+          <p style="margin:0 0 4px;font-size:11.5px;color:var(--fg-subtle);font-style:italic;line-height:1.4">
+            Named after &ldquo;Muthu&rdquo; (Tamil for Pearl) &mdash; built to handle your valuable files with care, never blind speed.
           </p>
         </div>
         <div style="border-top:1px solid var(--border-light);padding:8px 0;font-size:12px;line-height:1.45">

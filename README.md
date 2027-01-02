@@ -2,6 +2,11 @@
 
 A **zero-dependency Node.js + Vanilla Web UI** 1:1 port modeled on **FreeFileSync 14.14**, powered by **`rclone`**, running identically on **Windows 10/11** and **Android (Termux)**.
 
+## Why Pearl File Sync?
+Your files are as valuable as pearls, so synchronization should never rush blindly at the expense of safety. Pearl File Sync takes a safety-first approach with clear visual previews, giving you full control before any file is copied, updated, or deleted.
+
+The name is also a personal signature: **Muthu** is a Tamil word that means **Pearl** in English. Using the English translation honors the project's creator, **Muthu Arivazhagan**, while keeping the name clear and universally understood.
+
 ## Quick Start — Source ZIP vs Portable Build
 Before installing, check which folder you downloaded or built:
 - **Portable build (`dist/Pearl File Sync/`):** Contains `src/`, required `resources/`, `LICENSE`, `NOTICE.md`, `README.md`, `Logs/`, `Profiles/`, plus the auto-generated launchers **`PearlFileSync.bat`** (Windows) and **`install-termux-shortcut.sh`** (Android/Termux).
